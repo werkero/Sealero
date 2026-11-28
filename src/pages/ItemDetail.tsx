@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpRight, ChevronLeft, Info, KeyRound, Lock, Star } from 'lucide-react'
+import { ArrowUpRight, ChevronLeft, Eye, EyeOff, Info, KeyRound, Lock, Pencil, Star, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { VaultIdentity, VaultItem, VaultItemInput, VaultListItem } from '../client/contracts'
 import { CopyIcon, SecretRow, VaultLayout, hostname, iconTone } from '../App'
@@ -129,7 +129,7 @@ export function ItemDetail({ user, item, items, isAdmin, autoLockMinutes, onNavi
     return (
       <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" isAdmin={isAdmin} title={item.name} topbarAction={backButton} topbarEndAction={
         <div className="flex items-center gap-2">
-          <Button type="submit" form="item-editor-form" disabled={editorSaving}>{t('vault:saveItem')}</Button>
+          <Button type="button" disabled={editorSaving} onClick={() => (document.getElementById('item-editor-form') as HTMLFormElement | null)?.requestSubmit()}>{t('vault:saveItem')}</Button>
           <Button variant="outline" type="button" onClick={() => setEditing(false)} disabled={editorSaving}>{t('vault:cancelEdit')}</Button>
         </div>
       } onFilterChange={backToVault} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
@@ -153,9 +153,13 @@ export function ItemDetail({ user, item, items, isAdmin, autoLockMinutes, onNavi
 
   return (
     <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" isAdmin={isAdmin} title={item.name} topbarAction={backButton} topbarEndAction={
-      <div className="flex items-center gap-2">
-        <Button type="button" onClick={() => setEditing(true)}>{t('vault:editItem')}</Button>
-        <Button variant="outline" type="button" onClick={() => { setDeleteFailed(false); setDeleteDialogOpen(true) }}>{t('vault:deleteItem')}</Button>
+      <div className="flex items-center gap-4">
+        <button type="button" aria-label={t('vault:edit')} title={t('vault:edit')} onClick={() => setEditing(true)} className="cursor-pointer border-0 bg-transparent p-1 text-primary hover:text-primary/80">
+          <Pencil className="size-4" aria-hidden="true" />
+        </button>
+        <button type="button" aria-label={t('vault:delete')} title={t('vault:delete')} onClick={() => { setDeleteFailed(false); setDeleteDialogOpen(true) }} className="cursor-pointer border-0 bg-transparent p-1 text-muted-foreground hover:text-destructive">
+          <Trash2 className="size-4" aria-hidden="true" />
+        </button>
       </div>
     } onFilterChange={backToVault} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
       <div className="w-full space-y-4 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
@@ -243,7 +247,7 @@ export function ItemDetail({ user, item, items, isAdmin, autoLockMinutes, onNavi
                 <CardHeader>
                   <CardTitle id="recovery-title">{t('vault:recoveryCodes')}</CardTitle>
                   <CardDescription>{t('vault:remainingCodes', { count: remainingCodes })}</CardDescription>
-                  <CardAction><Button variant="ghost" size="sm" type="button" onClick={() => setRecoveryVisible((visible) => !visible)}>{recoveryVisible ? t('common:hide') : t('common:show')}</Button></CardAction>
+                  <CardAction><Button variant="ghost" size="icon" className="size-7" type="button" onClick={() => setRecoveryVisible((visible) => !visible)} aria-label={recoveryVisible ? t('common:hide') : t('common:show')} title={recoveryVisible ? t('common:hide') : t('common:show')}>{recoveryVisible ? <EyeOff size={15} strokeWidth={1.5} aria-hidden="true" /> : <Eye size={15} strokeWidth={1.5} aria-hidden="true" />}</Button></CardAction>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div className="flex flex-col gap-2">
@@ -267,7 +271,7 @@ export function ItemDetail({ user, item, items, isAdmin, autoLockMinutes, onNavi
                 <CardHeader>
                   <CardTitle id="mnemonic-title">{t('vault:mnemonic')}</CardTitle>
                   <CardDescription>{t('vault:mnemonicSubtitle', { count: item.mnemonic.length })}</CardDescription>
-                  <CardAction><Button variant="ghost" size="sm" type="button" onClick={() => setMnemonicVisible((visible) => !visible)}>{mnemonicVisible ? t('common:hide') : t('common:show')}</Button></CardAction>
+                  <CardAction><Button variant="ghost" size="icon" className="size-7" type="button" onClick={() => setMnemonicVisible((visible) => !visible)} aria-label={mnemonicVisible ? t('common:hide') : t('common:show')} title={mnemonicVisible ? t('common:hide') : t('common:show')}>{mnemonicVisible ? <EyeOff size={15} strokeWidth={1.5} aria-hidden="true" /> : <Eye size={15} strokeWidth={1.5} aria-hidden="true" />}</Button></CardAction>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div className="grid grid-cols-3 gap-2">

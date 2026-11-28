@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronLeft, ChevronUp, Copy, Languages, LayoutGrid, Lock, LogOut, PanelLeft, Search, Settings, Shield, ShieldCheck, Sparkles, Star, Sun, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronUp, Copy, Eye, EyeOff, Languages, LayoutGrid, Lock, LogOut, PanelLeft, Search, Settings, Shield, ShieldCheck, Sparkles, Star, Sun, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom'
 import { Brand } from './components/Brand'
@@ -86,7 +86,7 @@ export function BackendShell({ user, nav, bottom, menu, title, topbarAction, top
   return (
     <SidebarProvider>
       <Sidebar collapsible="icon">
-        <SidebarHeader>
+        <SidebarHeader className="px-3 py-3">
           <div className="flex items-center justify-between gap-2 group-data-[collapsible=icon]:hidden">
             <Brand onNavigate={onNavigate} />
             <SidebarTrigger className="shrink-0" />
@@ -284,40 +284,44 @@ export function VaultLayout({ user, items, filter, activeNav = filter === 'favor
       nav={
         <SidebarGroup>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu className="gap-2">
               <SidebarMenuItem>
-                <SidebarMenuButton tooltip={t('vault:searchLabel')} onClick={() => setSearchOpen(true)} className="border border-border">
+                <SidebarMenuButton tooltip={t('vault:searchLabel')} onClick={() => setSearchOpen(true)} className="h-10 border border-border [&>svg]:size-[18px]">
                   <Search />
                   <span className="min-w-0 flex-1 truncate">{t('vault:searchPlaceholder')}</span>
                   <kbd className="ml-auto shrink-0 rounded border border-border bg-muted px-1.5 py-0.5 font-[inherit] text-[11px] text-muted-foreground group-data-[collapsible=icon]:hidden">⌘ K</kbd>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+            </SidebarMenu>
+            <SidebarMenu className="mt-3 gap-2">
               <SidebarMenuItem>
-                <SidebarMenuButton isActive={activeNav === 'vault'} tooltip={t('vault:allItems')} onClick={() => { onFilterChange('all'); onNavigate(`/users/${user.id}`) }}>
+                <SidebarMenuButton isActive={activeNav === 'vault'} tooltip={t('vault:allItems')} onClick={() => { onFilterChange('all'); onNavigate(`/users/${user.id}`) }} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <LayoutGrid />
                   <span>{t('vault:allItems')}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton isActive={activeNav === 'favorites'} tooltip={t('vault:favorites')} onClick={() => { onFilterChange('favorites'); onNavigate(`/users/${user.id}`) }}>
+                <SidebarMenuButton isActive={activeNav === 'favorites'} tooltip={t('vault:favorites')} onClick={() => { onFilterChange('favorites'); onNavigate(`/users/${user.id}`) }} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <Star />
                   <span>{t('vault:favorites')}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+            </SidebarMenu>
+            <SidebarMenu className="mt-3 gap-2">
               <SidebarMenuItem>
-                <SidebarMenuButton isActive={activeNav === 'generator'} tooltip={t('vault:generator.title')} onClick={() => onNavigate(`/users/${user.id}/generator`)}>
+                <SidebarMenuButton isActive={activeNav === 'generator'} tooltip={t('vault:generator.title')} onClick={() => onNavigate(`/users/${user.id}/generator`)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <Sparkles />
                   <span>{t('vault:generator.title')}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton isActive={activeNav === 'health'} tooltip={t('vault:health.title')} onClick={() => onNavigate(`/users/${user.id}/health`)}>
+                <SidebarMenuButton isActive={activeNav === 'health'} tooltip={t('vault:health.title')} onClick={() => onNavigate(`/users/${user.id}/health`)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <ShieldCheck />
                   <span>{t('vault:health.title')}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton isActive={activeNav === 'confirmations'} tooltip={t('vault:mcpConfirmations.title')} onClick={() => onNavigate(`/users/${user.id}/confirmations`)}>
+                <SidebarMenuButton isActive={activeNav === 'confirmations'} tooltip={t('vault:mcpConfirmations.title')} onClick={() => onNavigate(`/users/${user.id}/confirmations`)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <Check />
                   <span>{t('vault:mcpConfirmations.title')}</span>
                 </SidebarMenuButton>
@@ -379,7 +383,7 @@ export function SecretRow({ label, value, maskedValue, visible, onToggle, onCopy
       <div className="text-xs font-medium text-muted-foreground">{label}</div>
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1 break-all text-sm">{visible === false ? maskedValue : value}</div>
-        {onToggle ? <Button variant="ghost" size="sm" type="button" onClick={onToggle}>{visible ? t('hide') : t('show')}</Button> : null}
+        {onToggle ? <Button variant="ghost" size="icon" className="size-7 shrink-0" type="button" onClick={onToggle} aria-label={visible ? t('hide') : t('show')} title={visible ? t('hide') : t('show')}>{visible ? <EyeOff size={15} strokeWidth={1.5} aria-hidden="true" /> : <Eye size={15} strokeWidth={1.5} aria-hidden="true" />}</Button> : null}
         <Button variant="ghost" size="icon" className="size-7 shrink-0" type="button" onClick={onCopy} aria-label={`${t('copy')} ${copyLabel}`} title={`${t('copy')} ${copyLabel}`}><CopyIcon /></Button>
       </div>
     </div>

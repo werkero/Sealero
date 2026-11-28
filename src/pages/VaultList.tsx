@@ -10,19 +10,8 @@ import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../components/ui/tooltip'
 import { ItemEditor } from './ItemEditor'
-
-/** Format an ISO timestamp as YYYY-MM-DD in local time. */
-function formatDate(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
 
 export function VaultList({ user, items, isAdmin, autoLockMinutes, onNavigate, onOpenItem, onCreateItem, onCopy, onUpdateItem, onDeleteItem, loadItem, onLock, onLogout, appearancePreference, onAppearanceChange }: {
   user: VaultIdentity
@@ -167,113 +156,88 @@ export function VaultList({ user, items, isAdmin, autoLockMinutes, onNavigate, o
           </div>
         ) : (
           <TooltipProvider>
-            <Card className="gap-0 overflow-hidden py-0">
-              <Table>
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead>{t('vault:entryColumn')}</TableHead>
-                    <TableHead className="hidden w-[140px] md:table-cell">{t('vault:categoryColumn')}</TableHead>
-                    <TableHead className="hidden w-[180px] lg:table-cell">{t('vault:tagsColumn')}</TableHead>
-                    <TableHead className="hidden w-[110px] md:table-cell">{t('vault:dateColumn')}</TableHead>
-                    <TableHead className="w-[96px] text-right">{t('vault:optionsColumn')}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {visibleItems.map((item) => (
-                    <TableRow
-                      key={item.id}
-                      className="group cursor-pointer"
-                      tabIndex={0}
-                      onClick={() => onOpenItem(item.id)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') onOpenItem(item.id) }}
-                      aria-label={t('vault:openItem', { name: item.name })}
-                    >
-                      <TableCell>
-                        <div className="flex min-w-0 items-center gap-3">
-                          <span className={`grid size-[35px] shrink-0 place-items-center rounded-[11px] text-sm font-bold ${iconTone(item.icon)}`}>{item.icon}</span>
-                          <span className="flex min-w-0 items-center gap-1">
-                            <span className="min-w-0 truncate text-sm font-medium text-foreground">{item.name}</span>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className={`size-6 shrink-0 ${item.favorite ? 'text-amber-500 hover:text-amber-500' : 'text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100'}`}
-                              type="button"
-                              aria-label={item.favorite ? t('vault:unfavorite') : t('vault:favorite')}
-                              title={item.favorite ? t('vault:unfavorite') : t('vault:favorite')}
-                              onClick={(e) => { e.stopPropagation(); void toggleFavorite(item) }}
-                              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation() }}
-                            >
-                              <Star size={16} className={item.favorite ? 'fill-current' : undefined} aria-hidden="true" />
-                            </Button>
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="hidden md:table-cell">
-                        <Badge variant="secondary" className="max-w-full truncate">{item.category}</Badge>
-                      </TableCell>
-                      <TableCell className="hidden lg:table-cell">
-                        {item.tags.length === 0 ? (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        ) : (
-                          <span className="flex flex-wrap items-center gap-1">
-                            {item.tags.slice(0, 2).map((tag) => <Badge key={tag} variant="secondary" className="max-w-[90px] truncate">{tag}</Badge>)}
-                            {item.tags.length > 2 ? <Badge variant="secondary">+{item.tags.length - 2}</Badge> : null}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="hidden whitespace-nowrap text-xs text-muted-foreground md:table-cell">{formatDate(item.updatedAt)}</TableCell>
-                      <TableCell className="text-right">
-                        <div className="group/options flex items-center justify-end gap-1">
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="size-8 opacity-0 transition-opacity group-hover/options:opacity-100 focus-visible:opacity-100 max-sm:opacity-100"
-                                type="button"
-                                aria-label={t('vault:copyPassword')}
-                                onClick={(e) => { e.stopPropagation(); void copyPassword(item) }}
-                              >
-                                {copiedId === item.id ? <Check size={16} className="text-primary" aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>{t('vault:copyPassword')}</TooltipContent>
-                          </Tooltip>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="size-8"
-                                type="button"
-                                aria-label={t('vault:moreOptions')}
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <MoreVertical size={16} aria-hidden="true" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => void toggleFavorite(item)}>
-                                {item.favorite ? <StarOff size={16} aria-hidden="true" /> : <Star size={16} aria-hidden="true" />}
-                                {item.favorite ? t('vault:unfavorite') : t('vault:favorite')}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => void openEdit(item)}>
-                                <Pencil size={16} aria-hidden="true" />
-                                {t('vault:edit')}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem variant="destructive" onClick={() => setDeletingItem(item)}>
-                                <Trash2 size={16} aria-hidden="true" />
-                                {t('vault:delete')}
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </Card>
+            <div className="flex flex-col gap-3">
+              {visibleItems.map((item) => (
+                <Card
+                  key={item.id}
+                  className="group cursor-pointer flex-row items-center gap-4 px-5 py-4 transition-shadow hover:shadow-md"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onOpenItem(item.id)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onOpenItem(item.id) }}
+                  aria-label={t('vault:openItem', { name: item.name })}
+                >
+                  <span className={`grid size-11 shrink-0 place-items-center rounded-[12px] text-base font-bold ${iconTone(item.icon)}`}>{item.icon}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5">
+                      <span className="min-w-0 truncate text-[15px] font-semibold text-foreground">{item.name}</span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className={`size-6 shrink-0 ${item.favorite ? 'text-amber-500 hover:text-amber-500' : 'text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100'}`}
+                        type="button"
+                        aria-label={item.favorite ? t('vault:unfavorite') : t('vault:favorite')}
+                        title={item.favorite ? t('vault:unfavorite') : t('vault:favorite')}
+                        onClick={(e) => { e.stopPropagation(); void toggleFavorite(item) }}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation() }}
+                      >
+                        <Star size={16} className={item.favorite ? 'fill-current' : undefined} aria-hidden="true" />
+                      </Button>
+                    </span>
+                    <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <Badge variant="secondary" className="max-w-full truncate rounded-full px-2.5 py-1 text-xs font-medium">{item.category}</Badge>
+                      {item.tags.slice(0, 2).map((tag) => <Badge key={tag} variant="secondary" className="max-w-[90px] truncate rounded-full px-2.5 py-1 text-xs font-medium">{tag}</Badge>)}
+                      {item.tags.length > 2 ? <Badge variant="secondary" className="rounded-full px-2.5 py-1 text-xs font-medium">+{item.tags.length - 2}</Badge> : null}
+                    </span>
+                  </span>
+                  <span className="group/options flex shrink-0 items-center gap-1">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8 opacity-0 transition-opacity group-hover/options:opacity-100 focus-visible:opacity-100 max-sm:opacity-100"
+                          type="button"
+                          aria-label={t('vault:copyPassword')}
+                          onClick={(e) => { e.stopPropagation(); void copyPassword(item) }}
+                        >
+                          {copiedId === item.id ? <Check size={16} className="text-primary" aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t('vault:copyPassword')}</TooltipContent>
+                    </Tooltip>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8"
+                          type="button"
+                          aria-label={t('vault:moreOptions')}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <MoreVertical size={16} aria-hidden="true" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => void toggleFavorite(item)}>
+                          {item.favorite ? <StarOff size={16} aria-hidden="true" /> : <Star size={16} aria-hidden="true" />}
+                          {item.favorite ? t('vault:unfavorite') : t('vault:favorite')}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => void openEdit(item)}>
+                          <Pencil size={16} aria-hidden="true" />
+                          {t('vault:edit')}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem variant="destructive" onClick={() => setDeletingItem(item)}>
+                          <Trash2 size={16} aria-hidden="true" />
+                          {t('vault:delete')}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </span>
+                </Card>
+              ))}
+            </div>
           </TooltipProvider>
         )}
       </div>
