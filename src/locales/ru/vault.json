@@ -122,7 +122,14 @@
     "summaryTitle": "Итоги проверки",
     "summaryLeaked": "Утекшие",
     "summaryReused": "Повторно используемые",
-    "summaryWeak": "Слабые"
+    "summaryWeak": "Слабые",
+    "checkedCount": "Проверены пароли {{count}} сайтов или приложений",
+    "leakedTitle": "{{count}} скомпрометированных паролей",
+    "leakedAdvice": "Немедленно смените эти пароли",
+    "reusedTitle": "{{count}} повторно используемых паролей",
+    "reusedAdvice": "Задайте уникальные пароли",
+    "weakTitle": "{{count}} слабых паролей",
+    "weakAdvice": "Создайте более надёжные пароли"
   },
   "strength": {
     "must-change": "Нужно заменить",

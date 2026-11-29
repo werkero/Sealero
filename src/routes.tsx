@@ -172,7 +172,7 @@ function VaultRoute(props: AppRoutesProps & { screen: 'vault' | 'generator' | 's
   if (screen === 'health') {
     return (
       <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" activeNav="health" isAdmin={isAdmin} title={t('vault:health.title')} onFilterChange={() => onNavigate(`/users/${user.id}`)} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
-        <PasswordHealthDashboard items={items} loadItem={loadHealthItem} />
+        <PasswordHealthDashboard items={items} loadItem={loadHealthItem} onOpenItem={onOpenItem} />
       </VaultLayout>
     )
   }

@@ -122,7 +122,14 @@
     "summaryTitle": "Prüfzusammenfassung",
     "summaryLeaked": "Geleakt",
     "summaryReused": "Wiederverwendet",
-    "summaryWeak": "Schwach"
+    "summaryWeak": "Schwach",
+    "checkedCount": "Passwörter von {{count}} Websites oder Apps geprüft",
+    "leakedTitle": "{{count}} kompromittierte Passwörter",
+    "leakedAdvice": "Ändern Sie diese Passwörter sofort",
+    "reusedTitle": "{{count}} wiederverwendete Passwörter",
+    "reusedAdvice": "Legen Sie für jedes Konto ein eigenes Passwort fest",
+    "weakTitle": "{{count}} schwache Passwörter",
+    "weakAdvice": "Erstellen Sie stärkere Passwörter"
   },
   "strength": {
     "must-change": "Muss geändert werden",

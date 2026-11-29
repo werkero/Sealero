@@ -122,7 +122,14 @@
     "summaryTitle": "Check summary",
     "summaryLeaked": "Leaked",
     "summaryReused": "Reused",
-    "summaryWeak": "Weak"
+    "summaryWeak": "Weak",
+    "checkedCount": "Checked passwords for {{count}} sites or apps",
+    "leakedTitle": "{{count}} compromised passwords",
+    "leakedAdvice": "Change these passwords right away",
+    "reusedTitle": "{{count}} reused passwords",
+    "reusedAdvice": "Set a unique password for each",
+    "weakTitle": "{{count}} weak passwords",
+    "weakAdvice": "Create stronger passwords"
   },
   "strength": {
     "must-change": "Must change",

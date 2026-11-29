@@ -122,7 +122,14 @@
     "summaryTitle": "Résumé de la vérification",
     "summaryLeaked": "Divulgués",
     "summaryReused": "Réutilisés",
-    "summaryWeak": "Faibles"
+    "summaryWeak": "Faibles",
+    "checkedCount": "Mots de passe vérifiés pour {{count}} sites ou applications",
+    "leakedTitle": "{{count}} mots de passe compromis",
+    "leakedAdvice": "Changez ces mots de passe immédiatement",
+    "reusedTitle": "{{count}} mots de passe réutilisés",
+    "reusedAdvice": "Définissez un mot de passe unique",
+    "weakTitle": "{{count}} mots de passe faibles",
+    "weakAdvice": "Créez des mots de passe plus forts"
   },
   "strength": {
     "must-change": "À changer",

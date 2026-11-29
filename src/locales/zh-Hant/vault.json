@@ -122,7 +122,14 @@
     "summaryTitle": "檢查結果匯總",
     "summaryLeaked": "已洩露",
     "summaryReused": "重複使用",
-    "summaryWeak": "安全性較弱"
+    "summaryWeak": "安全性較弱",
+    "checkedCount": "已檢查 {{count}} 個網站或應用程式的密碼",
+    "leakedTitle": "{{count}} 個被盜用的密碼",
+    "leakedAdvice": "你應立即更改這些密碼",
+    "reusedTitle": "{{count}} 個重複使用的密碼",
+    "reusedAdvice": "設定獨特的密碼",
+    "weakTitle": "{{count}} 個安全性弱的密碼",
+    "weakAdvice": "建立安全性強的密碼"
   },
   "strength": {
     "must-change": "必須更換",

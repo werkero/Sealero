@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown, ChevronRight, CircleAlert, Copy, KeyRound, RefreshCw, User } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { VaultItem, VaultListItem } from '../../client/contracts'
 import {
@@ -13,9 +14,8 @@ import {
 import { DEFAULT_USERNAME_OPTIONS, generateUsername, type UsernameGeneratorOptions, type UsernameSeparator } from './username-generator'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '../../components/ui/card'
 import { Checkbox } from '../../components/ui/checkbox'
-import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Slider } from '../../components/ui/slider'
 
@@ -26,6 +26,7 @@ interface PasswordGeneratorPageProps {
 interface PasswordHealthPageProps {
   items: VaultListItem[]
   loadItem: (itemId: string) => Promise<VaultItem>
+  onOpenItem?: (itemId: string) => void
 }
 
 interface PasswordHealthInlineProps {
@@ -126,12 +127,69 @@ export function PasswordHealthInline({ itemId, password, itemName, items, loadIt
   )
 }
 
-export function PasswordHealthDashboard({ items, loadItem }: PasswordHealthPageProps) {
+function HealthCategoryCard(props: {
+  title: string
+  advice: string
+  count: number
+  rows: PasswordHealthRow[]
+  tone: 'destructive' | 'warning'
+  expanded: boolean
+  onToggle: () => void
+  onOpenItem?: (itemId: string) => void
+}) {
+  const { title, advice, count, rows, tone, expanded, onToggle, onOpenItem } = props
+  const iconClassName = tone === 'destructive'
+    ? 'bg-destructive/15 text-destructive'
+    : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+  return (
+    <Card className="gap-0 py-0">
+      <button
+        type="button"
+        onClick={onToggle}
+        disabled={count === 0}
+        aria-expanded={expanded}
+        className="flex w-full items-center gap-4 px-5 py-4 text-left disabled:cursor-default"
+      >
+        <span className={`flex size-11 shrink-0 items-center justify-center rounded-full ${iconClassName}`}>
+          <CircleAlert size={22} aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold">{title}</span>
+          <span className="mt-0.5 block text-sm text-muted-foreground">{advice}</span>
+        </span>
+        {count > 0 ? <ChevronDown size={20} className={`shrink-0 text-muted-foreground transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" /> : null}
+      </button>
+      {expanded && count > 0 ? (
+        <div className="border-t px-5 py-1">
+          <ul className="divide-y divide-border">
+            {rows.map((row) => (
+              <li key={row.id}>
+                <button
+                  type="button"
+                  onClick={() => onOpenItem?.(row.id)}
+                  disabled={!onOpenItem}
+                  className="flex w-full items-center justify-between gap-2 py-2.5 text-left text-sm disabled:cursor-default"
+                >
+                  <span className="min-w-0 flex-1 truncate">{row.name}</span>
+                  {onOpenItem ? <ChevronRight size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" /> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </Card>
+  )
+}
+
+export function PasswordHealthDashboard({ items, loadItem, onOpenItem }: PasswordHealthPageProps) {
   const { t } = useTranslation('vault')
   const [rows, setRows] = useState<PasswordHealthRow[]>([])
   const [phase, setPhase] = useState<'idle' | 'loading' | 'checking' | 'complete' | 'error'>('idle')
   const [progress, setProgress] = useState(0)
+  const [expanded, setExpanded] = useState<Set<'leaked' | 'reused' | 'weak'>>(new Set())
   const controllerRef = useRef<AbortController | null>(null)
+  const autoRanRef = useRef(false)
   const progressText = useMemo(() => t('health.progress', { current: progress, total: items.length }), [items.length, progress, t])
 
   useEffect(() => () => controllerRef.current?.abort(), [])
@@ -169,66 +227,70 @@ export function PasswordHealthDashboard({ items, loadItem }: PasswordHealthPageP
     }
   }
 
+  // The report runs itself on first open; the user sees the result as soon as the check finishes.
+  useEffect(() => {
+    if (autoRanRef.current || items.length === 0 || phase !== 'idle') return
+    autoRanRef.current = true
+    void runHealthCheck()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items.length, phase])
+
   const isWorking = phase === 'loading' || phase === 'checking'
-  const leakedCount = rows.filter((row) => row.assessment.leakStatus === 'leaked').length
-  const reusedCount = rows.filter((row) => row.assessment.reused).length
-  const weakCount = rows.filter((row) => row.assessment.strength === 'must-change').length
+  const leakedRows = rows.filter((row) => row.assessment.leakStatus === 'leaked')
+  const reusedRows = rows.filter((row) => row.assessment.reused)
+  const weakRows = rows.filter((row) => row.assessment.strength === 'must-change')
+  const leakedCount = leakedRows.length
+  const reusedCount = reusedRows.length
+  const weakCount = weakRows.length
+
+  const toggleCategory = (category: 'leaked' | 'reused' | 'weak') => {
+    setExpanded((current) => {
+      const next = new Set(current)
+      if (next.has(category)) next.delete(category)
+      else next.add(category)
+      return next
+    })
+  }
 
   return (
-    <div className="w-full space-y-4 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
-      <Card>
-        <CardHeader>
-          <CardTitle id="health-panel-title">{t('health.settingsTitle')}</CardTitle>
-          <CardDescription>{t('health.localOnlyHint')}</CardDescription>
-          <CardAction>
-            <Button type="button" onClick={() => void runHealthCheck()} disabled={isWorking || items.length === 0}>
-              {isWorking ? t('health.checking') : rows.length ? t('health.checkAgain') : t('health.runHealthCheck')}
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <p className="text-xs leading-relaxed text-muted-foreground">{t('health.privacyNote')}</p>
-          {rows.length ? (
-            <div className="space-y-2">
-              <h3 className="text-sm font-semibold">{t('health.summaryTitle')}</h3>
-              <div className="grid grid-cols-3 gap-3">
-                <div className="rounded-lg bg-muted px-3 py-2.5"><span className="block text-xs text-muted-foreground">{t('health.summaryLeaked')}</span><strong className={`mt-0.5 block text-2xl font-semibold tabular-nums ${leakedCount ? 'text-destructive' : ''}`}>{leakedCount}</strong></div>
-                <div className="rounded-lg bg-muted px-3 py-2.5"><span className="block text-xs text-muted-foreground">{t('health.summaryReused')}</span><strong className={`mt-0.5 block text-2xl font-semibold tabular-nums ${reusedCount ? 'text-destructive' : ''}`}>{reusedCount}</strong></div>
-                <div className="rounded-lg bg-muted px-3 py-2.5"><span className="block text-xs text-muted-foreground">{t('health.summaryWeak')}</span><strong className={`mt-0.5 block text-2xl font-semibold tabular-nums ${weakCount ? 'text-destructive' : ''}`}>{weakCount}</strong></div>
-              </div>
+    <div className="w-full space-y-6 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
+      {items.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">{t('health.emptyVault')}</p>
+      ) : phase === 'complete' ? (
+        rows.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">{t('health.noResults')}</p>
+        ) : (
+          <>
+            <div className="flex flex-col items-center gap-2 text-center">
+              <h2 className="text-2xl font-semibold tracking-tight">{t('health.checkedCount', { count: rows.length })}</h2>
+              <p className="max-w-xl text-sm text-muted-foreground">{t('health.localOnlyHint')}</p>
+              <Button variant="outline" size="sm" type="button" onClick={() => void runHealthCheck()} disabled={isWorking}>
+                {t('health.checkAgain')}
+              </Button>
+            </div>
+            <div className="flex flex-col gap-3">
+              <HealthCategoryCard title={t('health.leakedTitle', { count: leakedCount })} advice={t('health.leakedAdvice')} count={leakedCount} rows={leakedRows} tone="destructive" expanded={expanded.has('leaked')} onToggle={() => toggleCategory('leaked')} onOpenItem={onOpenItem} />
+              <HealthCategoryCard title={t('health.reusedTitle', { count: reusedCount })} advice={t('health.reusedAdvice')} count={reusedCount} rows={reusedRows} tone="warning" expanded={expanded.has('reused')} onToggle={() => toggleCategory('reused')} onOpenItem={onOpenItem} />
+              <HealthCategoryCard title={t('health.weakTitle', { count: weakCount })} advice={t('health.weakAdvice')} count={weakCount} rows={weakRows} tone="warning" expanded={expanded.has('weak')} onToggle={() => toggleCategory('weak')} onOpenItem={onOpenItem} />
+            </div>
+            <p className="text-center text-xs leading-relaxed text-muted-foreground">{t('health.privacyNote')}</p>
+          </>
+        )
+      ) : phase === 'error' ? (
+        <div className="flex flex-col items-center gap-3 py-8 text-center">
+          <p className="text-sm font-medium text-destructive" role="alert">{t('health.loadFailed')}</p>
+          <Button type="button" onClick={() => void runHealthCheck()}>{t('health.runHealthCheck')}</Button>
+        </div>
+      ) : (
+        <div className="flex flex-col items-center gap-3 py-8 text-center" role="status" aria-live="polite">
+          <span className="text-sm text-muted-foreground">{phase === 'loading' ? t('health.loadingDetails') : progressText}</span>
+          {phase === 'checking' ? (
+            <div className="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-muted">
+              <span className="block h-full bg-primary transition-all" style={{ width: `${(progress / Math.max(items.length, 1)) * 100}%` }} />
             </div>
           ) : null}
-          {items.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{t('health.emptyVault')}</p> : null}
-          {isWorking ? (
-            <div className="space-y-2" role="status" aria-live="polite">
-              <span className="text-sm text-muted-foreground">{phase === 'loading' ? t('health.loadingDetails') : progressText}</span>
-              {phase === 'checking' ? <div className="h-1.5 overflow-hidden rounded-full bg-muted"><span className="block h-full bg-primary transition-all" style={{ width: `${(progress / Math.max(items.length, 1)) * 100}%` }} /></div> : null}
-            </div>
-          ) : null}
-          {phase === 'error' ? <p className="text-sm font-medium text-destructive" role="alert">{t('health.loadFailed')}</p> : null}
-          {phase === 'complete' && rows.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{t('health.noResults')}</p> : null}
-          {rows.length ? (
-            <ul className="flex flex-col gap-2">
-              {rows.map((row) => (
-                <li className="grid gap-2 rounded-lg bg-muted px-4 py-3" key={row.id}>
-                  <div className="flex flex-wrap items-baseline justify-between gap-2"><strong className="text-sm font-medium">{row.name}</strong><small className="text-xs text-muted-foreground">{t('health.lengthAndClasses', { length: row.assessment.length, count: row.assessment.characterClassCount })}</small></div>
-                  <div className="flex flex-wrap gap-2">
-                    <Badge variant={strengthBadgeVariant(row.assessment.strength, row.assessment.leakStatus === 'unavailable' && row.assessment.strength !== 'must-change')}>{row.assessment.leakStatus === 'unavailable' && row.assessment.strength !== 'must-change' ? t('health.unverified') : t(`strength.${row.assessment.strength}`)}</Badge>
-                    {row.assessment.reused ? <Badge variant="secondary">{t('health.reusedBadge')}</Badge> : null}
-                  </div>
-                  <ul className="grid gap-1 text-xs text-muted-foreground">
-                    {row.assessment.commonWeak ? <li>{t('health.commonWeak')}</li> : null}
-                    {row.assessment.reused ? <li>{t('health.reused')}</li> : null}
-                    {row.assessment.leakStatus === 'leaked' ? <li>{t('health.leaked')}</li> : null}
-                    {row.assessment.leakStatus === 'unavailable' ? <li className="font-medium text-amber-600 dark:text-amber-400">{t('health.unavailable')}</li> : null}
-                    {row.assessment.strength === 'acceptable' ? <li>{t('health.acceptableHint')}</li> : null}
-                  </ul>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </CardContent>
-      </Card>
+        </div>
+      )}
     </div>
   )
 }
@@ -294,8 +356,24 @@ export function PasswordGeneratorPage({ onCopy }: PasswordGeneratorPageProps) {
       <Card>
         <CardHeader>
           <CardTitle id="generator-panel-title">{t('generator.settingsTitle')}</CardTitle>
+          <CardAction><KeyRound size={16} className="text-muted-foreground" aria-hidden="true" /></CardAction>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-5">
+          <div className="grid gap-2">
+            <div className="text-sm font-medium">{t('generator.resultLabel')}</div>
+            <div className="flex items-center gap-2 rounded-xl border border-border bg-muted/40 px-4 py-3">
+              <span className="min-w-0 flex-1 break-all font-mono text-lg leading-snug">
+                {password ?? <span className="text-muted-foreground">••••••••••••••••</span>}
+              </span>
+              <Button variant="ghost" size="icon" className="size-8 shrink-0" type="button" onClick={() => { if (password) onCopy(password, t('generator.passwordLabel')) }} disabled={!password} aria-label={t('generator.copy')} title={t('generator.copy')}>
+                <Copy size={16} aria-hidden="true" />
+              </Button>
+              <Button variant="ghost" size="icon" className="size-8 shrink-0" type="button" onClick={() => void createPassword()} disabled={phase === 'generating' || classCount < 2} aria-label={t('generator.generate')} title={t('generator.generate')}>
+                <RefreshCw size={16} aria-hidden="true" />
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">{t('generator.verifiedHint')}</p>
+          </div>
           <div className="grid gap-2">
             <div className="flex items-center justify-between text-sm" id="security-password-length-label">
               <span className="font-medium">{t('generator.length')}</span><strong>{t('generator.lengthValue', { length: options.length })}</strong>
@@ -316,7 +394,7 @@ export function PasswordGeneratorPage({ onCopy }: PasswordGeneratorPageProps) {
             <legend className="text-sm font-medium">{t('generator.characterClasses')}</legend>
             <div className="grid grid-cols-2 gap-2">
               {CHARACTER_OPTIONS.map(({ key, label }) => (
-                <Label className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm font-normal" key={key}>
+                <Label className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-2 text-sm font-normal transition-colors ${options[key] ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border bg-muted/50 hover:bg-muted'}`} key={key}>
                   <Checkbox checked={options[key]} onCheckedChange={(checked) => updateCharacterClass(key, checked === true)} />
                   {t(`generator.classes.${label}`)}
                 </Label>
@@ -328,29 +406,32 @@ export function PasswordGeneratorPage({ onCopy }: PasswordGeneratorPageProps) {
             {phase === 'generating' ? t('generator.generating') : t('generator.generate')}
           </Button>
           {notice ? <p className={phase === 'unavailable' ? 'text-sm font-medium text-destructive' : 'text-sm text-muted-foreground'} role="status">{notice}</p> : null}
-          {password ? (
-            <div className="grid gap-2">
-              <label className="text-sm font-medium" htmlFor="security-generated-password">{t('generator.resultLabel')}</label>
-              <div className="flex gap-2">
-                <Input id="security-generated-password" type="text" value={password} readOnly autoComplete="off" spellCheck={false} className="font-mono" />
-                <Button variant="outline" type="button" onClick={() => onCopy(password, t('generator.passwordLabel'))}>{t('generator.copy')}</Button>
-              </div>
-              <p className="text-xs text-muted-foreground">{t('generator.verifiedHint')}</p>
-            </div>
-          ) : null}
         </CardContent>
       </Card>
       <Card>
         <CardHeader>
           <CardTitle id="username-panel-title">{t('username.title')}</CardTitle>
+          <CardAction><User size={16} className="text-muted-foreground" aria-hidden="true" /></CardAction>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-5">
+          <div className="grid gap-2">
+            <div className="text-sm font-medium">{t('username.resultLabel')}</div>
+            <div className="flex items-center gap-2 rounded-xl border border-border bg-muted/40 px-4 py-3">
+              <span className="min-w-0 flex-1 break-all font-mono text-lg leading-snug">
+                {username ?? <span className="text-muted-foreground">••••••••••••</span>}
+              </span>
+              <Button variant="ghost" size="icon" className="size-8 shrink-0" type="button" onClick={() => { if (username) onCopy(username, t('username.usernameLabel')) }} disabled={!username} aria-label={t('username.copy')} title={t('username.copy')}>
+                <Copy size={16} aria-hidden="true" />
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">{t('username.hint')}</p>
+          </div>
           <div className="grid grid-cols-2 gap-2">
-            <Label className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm font-normal">
+            <Label className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-2 text-sm font-normal transition-colors ${usernameOptions.includeNumber ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border bg-muted/50 hover:bg-muted'}`}>
               <Checkbox checked={usernameOptions.includeNumber} onCheckedChange={(checked) => setUsernameOptions((current) => ({ ...current, includeNumber: checked === true }))} />
               {t('username.includeNumber')}
             </Label>
-            <Label className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm font-normal">
+            <Label className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-2 text-sm font-normal transition-colors ${usernameOptions.capitalize ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border bg-muted/50 hover:bg-muted'}`}>
               <Checkbox checked={usernameOptions.capitalize} onCheckedChange={(checked) => setUsernameOptions((current) => ({ ...current, capitalize: checked === true }))} />
               {t('username.capitalize')}
             </Label>
@@ -371,16 +452,6 @@ export function PasswordGeneratorPage({ onCopy }: PasswordGeneratorPageProps) {
           <Button className="w-full" type="button" onClick={() => setUsername(generateUsername(usernameOptions))}>
             {t('username.generate')}
           </Button>
-          {username ? (
-            <div className="grid gap-2">
-              <label className="text-sm font-medium" htmlFor="security-generated-username">{t('username.resultLabel')}</label>
-              <div className="flex gap-2">
-                <Input id="security-generated-username" type="text" value={username} readOnly autoComplete="off" spellCheck={false} className="font-mono" />
-                <Button variant="outline" type="button" onClick={() => onCopy(username, t('username.usernameLabel'))}>{t('username.copy')}</Button>
-              </div>
-              <p className="text-xs text-muted-foreground">{t('username.hint')}</p>
-            </div>
-          ) : null}
         </CardContent>
       </Card>
     </div>

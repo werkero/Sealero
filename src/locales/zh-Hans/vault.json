@@ -122,7 +122,14 @@
     "summaryTitle": "检查结果汇总",
     "summaryLeaked": "已泄露",
     "summaryReused": "重复使用",
-    "summaryWeak": "安全性较弱"
+    "summaryWeak": "安全性较弱",
+    "checkedCount": "已检查 {{count}} 个网站或应用程式的密码",
+    "leakedTitle": "{{count}} 个被盗用的密码",
+    "leakedAdvice": "你应立即更改这些密码",
+    "reusedTitle": "{{count}} 个重复使用的密码",
+    "reusedAdvice": "设定独特的密码",
+    "weakTitle": "{{count}} 个安全性弱的密码",
+    "weakAdvice": "建立安全性强的密码"
   },
   "strength": {
     "must-change": "必须更换",
