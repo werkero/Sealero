@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { VaultIdentity, VaultItem, VaultListItem } from '../../client/contracts'
+import { VaultApiError } from '../../client/http-vault-client'
 import { getCsvHeaders, getImportFileModifiedAt, inspectBackupContainer, parseCsvWithMapping, parseImportText, type BackupContainerSummary, type ImportField, type ImportedVaultEntry, type ParsedImportFile } from './backup-local'
 import { backupFilename } from './cloud-backup'
 import { CloudBackupPanel } from './CloudBackupPanel'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '../../components/ui/card'
+import { Checkbox } from '../../components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/ui/dialog'
 import { Input } from '../../components/ui/input'
 import { UserAvatar } from '../../components/UserAvatar'
@@ -45,7 +47,7 @@ function importErrorTranslationKey(code: string): string {
   return known[code] ?? 'errors.parseFailed'
 }
 
-export function SettingsPage({ user, items, loadItem, onExportBackup, onExportBackupFull, autoLockMinutes, onAutoLockMinutesChange, onUpdateUserProfile }: {
+export function SettingsPage({ user, items, loadItem, onExportBackup, onExportBackupFull, onRequestDeleteCode, onDeleteAccount, onLogout, isAdmin, autoLockMinutes, onAutoLockMinutesChange, onUpdateUserProfile }: {
   user: VaultIdentity
   items: VaultListItem[]
   loadItem: (itemId: string) => Promise<VaultItem>
@@ -53,11 +55,19 @@ export function SettingsPage({ user, items, loadItem, onExportBackup, onExportBa
   onExportBackup: () => Promise<Uint8Array | null>
   /** Full v3 container (KEK + recovery-key wrappings) for manual export. */
   onExportBackupFull: (masterPassword: string, recoveryKey: string) => Promise<Uint8Array>
+  /** Sends the 6-digit account-deletion code to the user's email. */
+  onRequestDeleteCode: () => Promise<void>
+  /** Permanently deletes the account. */
+  onDeleteAccount: (input: { loginPassword: string; emailCode: string; backupExportedConfirmed: boolean }) => Promise<void>
+  /** Clears the local session and returns to the landing page (used after the account is deleted). */
+  onLogout: () => void
+  /** Whether the current user is an admin (admins cannot delete their own account). */
+  isAdmin: boolean
   autoLockMinutes: number
   onAutoLockMinutesChange: (minutes: number) => Promise<boolean>
   onUpdateUserProfile: (input: { display_name?: string; avatar_url?: string }) => Promise<boolean>
 }) {
-  const { t, i18n: activeI18n } = useTranslation(['settings', 'backup', 'vault'])
+  const { t, i18n: activeI18n } = useTranslation(['settings', 'backup', 'vault', 'common'])
   const [selectedFileName, setSelectedFileName] = useState('')
   const [sourceFileModifiedAt, setSourceFileModifiedAt] = useState<string | null>(null)
   const [importError, setImportError] = useState('')
@@ -80,6 +90,73 @@ export function SettingsPage({ user, items, loadItem, onExportBackup, onExportBa
   const [profileAvatarUrl, setProfileAvatarUrl] = useState(user.avatar_url ?? '')
   const [profileBusy, setProfileBusy] = useState(false)
   const [profileError, setProfileError] = useState('')
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [adminDeleteDialogOpen, setAdminDeleteDialogOpen] = useState(false)
+  const [deletePassword, setDeletePassword] = useState('')
+  const [deleteCode, setDeleteCode] = useState('')
+  const [deleteBackupConfirmed, setDeleteBackupConfirmed] = useState(false)
+  const [deleteCodeSent, setDeleteCodeSent] = useState(false)
+  const [deleteCodeCooldown, setDeleteCodeCooldown] = useState(0)
+  const [deleteCodeBusy, setDeleteCodeBusy] = useState(false)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+
+  useEffect(() => {
+    if (deleteCodeCooldown <= 0) return
+    const timer = window.setTimeout(() => setDeleteCodeCooldown((current) => current - 1), 1000)
+    return () => window.clearTimeout(timer)
+  }, [deleteCodeCooldown])
+
+  const resetDeleteForm = useCallback(() => {
+    setDeletePassword('')
+    setDeleteCode('')
+    setDeleteBackupConfirmed(false)
+    setDeleteCodeSent(false)
+    setDeleteCodeCooldown(0)
+    setDeleteCodeBusy(false)
+    setDeleteBusy(false)
+    setDeleteError('')
+  }, [])
+
+  const deleteErrorKey = (error: unknown): string => {
+    if (error instanceof VaultApiError) {
+      if (error.code === 'invalid_credentials') return 'deleteAccountErrors.invalidCredentials'
+      if (error.code === 'invalid_auth_code') return 'deleteAccountErrors.invalidCode'
+      if (error.code === 'backup_export_required') return 'deleteAccountErrors.backupRequired'
+      if (error.code === 'self_deletion_forbidden') return 'deleteAccountErrors.forbidden'
+      if (error.code === 'rate_limited') return 'deleteAccountErrors.rateLimited'
+    }
+    return 'deleteAccountErrors.failed'
+  }
+
+  const sendDeleteCode = async () => {
+    setDeleteError('')
+    setDeleteCodeBusy(true)
+    try {
+      await onRequestDeleteCode()
+      setDeleteCodeSent(true)
+      setDeleteCodeCooldown(60)
+    } catch (error) {
+      setDeleteError(deleteErrorKey(error))
+    } finally {
+      setDeleteCodeBusy(false)
+    }
+  }
+
+  const confirmDeleteAccount = async () => {
+    setDeleteError('')
+    setDeleteBusy(true)
+    try {
+      await onDeleteAccount({ loginPassword: deletePassword, emailCode: deleteCode, backupExportedConfirmed: deleteBackupConfirmed })
+      setDeleteDialogOpen(false)
+      resetDeleteForm()
+      onLogout()
+    } catch (error) {
+      setDeleteError(deleteErrorKey(error))
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
   const csvSourceRef = useRef<string | null>(null)
   const importInputRef = useRef<HTMLInputElement>(null)
   const backupInputRef = useRef<HTMLInputElement>(null)
@@ -276,6 +353,62 @@ export function SettingsPage({ user, items, loadItem, onExportBackup, onExportBa
         </CardContent>
         <CardFooter className="border-t"><small className="block min-w-0 flex-1 truncate text-xs text-muted-foreground">{t('settings:accountId')} · {user.id}</small><Button type="button" className="ml-auto" disabled={profileBusy || !profileChanged} onClick={() => void saveProfile()}>{t('settings:save')}</Button></CardFooter>
       </Card>
+
+      <Card aria-labelledby="settings-delete-account-title">
+        <CardHeader>
+          <CardTitle id="settings-delete-account-title" className="text-lg tracking-tight text-destructive">{t('settings:deleteAccountTitle')}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t('settings:deleteAccountDescription')}</p>
+          <Button variant="destructive" type="button" className="shrink-0" onClick={() => { if (isAdmin) setAdminDeleteDialogOpen(true); else setDeleteDialogOpen(true) }}>{t('settings:deleteAccountButton')}</Button>
+        </CardContent>
+      </Card>
+
+      <Dialog open={adminDeleteDialogOpen} onOpenChange={setAdminDeleteDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('settings:deleteAccountTitle')}</DialogTitle>
+            <DialogDescription>{t('settings:deleteAccountErrors.forbidden')}</DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end">
+            <Button type="button" onClick={() => setAdminDeleteDialogOpen(false)}>{t('common:close')}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleteDialogOpen} onOpenChange={(open) => { setDeleteDialogOpen(open); if (!open) resetDeleteForm() }}>
+        <DialogContent className="max-h-[calc(100dvh-4rem)] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t('settings:deleteAccountTitle')}</DialogTitle>
+            <DialogDescription>{t('settings:deleteAccountWarning')}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4">
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <Checkbox checked={deleteBackupConfirmed} onCheckedChange={(checked) => setDeleteBackupConfirmed(checked === true)} />
+              <span>{t('settings:deleteAccountBackupLabel')}</span>
+            </label>
+            <div className="grid gap-1.5">
+              <label className="text-sm font-medium" htmlFor="settings-delete-password">{t('settings:deleteAccountLoginPassword')}</label>
+              <Input id="settings-delete-password" type="password" value={deletePassword} autoComplete="current-password" onChange={(event) => setDeletePassword(event.target.value)} />
+            </div>
+            <div className="grid gap-1.5">
+              <label className="text-sm font-medium" htmlFor="settings-delete-code">{t('settings:deleteAccountEmailCode')}</label>
+              <div className="flex gap-2">
+                <Input id="settings-delete-code" value={deleteCode} inputMode="numeric" autoComplete="one-time-code" maxLength={6} onChange={(event) => setDeleteCode(event.target.value.replace(/\D/g, '').slice(0, 6))} />
+                <Button variant="outline" type="button" className="shrink-0" disabled={deleteCodeBusy || deleteCodeCooldown > 0} onClick={() => void sendDeleteCode()}>
+                  {deleteCodeCooldown > 0 ? t('settings:deleteAccountResendIn', { seconds: deleteCodeCooldown }) : deleteCodeSent ? t('settings:deleteAccountResend') : t('settings:deleteAccountSendCode')}
+                </Button>
+              </div>
+              {deleteCodeSent ? <span className="text-xs text-muted-foreground">{t('settings:deleteAccountCodeSent')}</span> : null}
+            </div>
+            {deleteError ? <p className="text-sm font-medium text-destructive" role="alert">{t(deleteError)}</p> : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="destructive" type="button" disabled={deleteBusy || !deleteBackupConfirmed || !deletePassword || deleteCode.length !== 6} onClick={() => void confirmDeleteAccount()}>{deleteBusy ? t('settings:deleteAccountDeleting') : t('settings:deleteAccountConfirm')}</Button>
+              <Button variant="outline" type="button" onClick={() => setDeleteDialogOpen(false)}>{t('backup:cancel')}</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Card aria-labelledby="settings-server-title">
         <CardHeader>

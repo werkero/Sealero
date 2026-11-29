@@ -26,8 +26,29 @@
     "noLoginRows": "Der Tresor konnte zum Vergleichen nicht lokal gelesen werden.",
     "localCompareUnavailable": "Eine oder mehrere ausgewählte Spalten sind ungültig."
   },
+  "deleteAccountErrors": {
+    "invalidCredentials": "Das Anmeldepasswort ist falsch.",
+    "invalidCode": "Der Code ist ungültig oder abgelaufen.",
+    "backupRequired": "Bitte bestätigen Sie zuerst, dass Sie ein verschlüsseltes Backup gespeichert haben.",
+    "forbidden": "Administratorkonten können sich nicht selbst löschen.",
+    "rateLimited": "Zu viele Anfragen. Bitte versuchen Sie es später erneut.",
+    "failed": "Löschen fehlgeschlagen. Bitte versuchen Sie es später erneut."
+  },
   "minutes": "Minuten",
   "displayName": "Anzeigename",
   "avatarUrl": "Avatar-URL",
-  "save": "Speichern"
+  "save": "Speichern",
+  "deleteAccountTitle": "Konto löschen",
+  "deleteAccountDescription": "Das Löschen Ihres Kontos entfernt Ihren Tresor und alle Daten endgültig. Dies kann nicht rückgängig gemacht werden.",
+  "deleteAccountButton": "Konto löschen",
+  "deleteAccountWarning": "Dies kann nicht rückgängig gemacht werden. Exportieren Sie vorher ein verschlüsseltes Backup und bestätigen Sie, dass Sie es gespeichert haben; alle Passworteinträge gehen endgültig verloren.",
+  "deleteAccountBackupLabel": "Ich habe ein verschlüsseltes Backup exportiert und bestätigt, dass ich es gespeichert habe",
+  "deleteAccountLoginPassword": "Anmeldepasswort",
+  "deleteAccountEmailCode": "E-Mail-Code",
+  "deleteAccountSendCode": "Code senden",
+  "deleteAccountCodeSent": "Der Code wurde an Ihre E-Mail gesendet und ist 15 Minuten gültig.",
+  "deleteAccountResend": "Erneut senden",
+  "deleteAccountResendIn": "Erneut senden in {{seconds}} s",
+  "deleteAccountConfirm": "Konto endgültig löschen",
+  "deleteAccountDeleting": "Wird gelöscht…"
 }

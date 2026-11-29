@@ -26,8 +26,29 @@
     "noLoginRows": "The vault could not be read locally to compare entries.",
     "localCompareUnavailable": "One or more selected columns are invalid."
   },
+  "deleteAccountErrors": {
+    "invalidCredentials": "The login password is incorrect.",
+    "invalidCode": "The code is invalid or expired.",
+    "backupRequired": "Confirm that you saved an encrypted backup first.",
+    "forbidden": "Administrator accounts cannot delete themselves.",
+    "rateLimited": "Too many requests. Please try again later.",
+    "failed": "Deletion failed. Please try again later."
+  },
   "minutes": "minutes",
   "displayName": "Display name",
   "avatarUrl": "Avatar URL",
-  "save": "Save"
+  "save": "Save",
+  "deleteAccountTitle": "Delete account",
+  "deleteAccountDescription": "Deleting your account permanently removes your vault and all of its data. This cannot be undone.",
+  "deleteAccountButton": "Delete account",
+  "deleteAccountWarning": "This cannot be undone. Export an encrypted backup and confirm you saved it before deleting; all password entries will be permanently lost.",
+  "deleteAccountBackupLabel": "I exported an encrypted backup and confirmed I saved it",
+  "deleteAccountLoginPassword": "Login password",
+  "deleteAccountEmailCode": "Email code",
+  "deleteAccountSendCode": "Send code",
+  "deleteAccountCodeSent": "The code was sent to your email and is valid for 15 minutes.",
+  "deleteAccountResend": "Resend",
+  "deleteAccountResendIn": "Resend in {{seconds}}s",
+  "deleteAccountConfirm": "Delete account",
+  "deleteAccountDeleting": "Deleting…"
 }

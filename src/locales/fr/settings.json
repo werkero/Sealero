@@ -26,8 +26,29 @@
     "noLoginRows": "Impossible de lire le coffre localement pour comparer les entrées.",
     "localCompareUnavailable": "Une ou plusieurs colonnes sélectionnées sont invalides."
   },
+  "deleteAccountErrors": {
+    "invalidCredentials": "Le mot de passe de connexion est incorrect.",
+    "invalidCode": "Le code est invalide ou expiré.",
+    "backupRequired": "Confirmez d'abord que vous avez enregistré une sauvegarde chiffrée.",
+    "forbidden": "Les comptes administrateurs ne peuvent pas se supprimer eux-mêmes.",
+    "rateLimited": "Trop de demandes. Veuillez réessayer plus tard.",
+    "failed": "Échec de la suppression. Veuillez réessayer plus tard."
+  },
   "minutes": "minutes",
   "displayName": "Nom d'affichage",
   "avatarUrl": "URL de l'avatar",
-  "save": "Enregistrer"
+  "save": "Enregistrer",
+  "deleteAccountTitle": "Supprimer le compte",
+  "deleteAccountDescription": "La suppression de votre compte efface définitivement votre coffre et toutes ses données. Cette action est irréversible.",
+  "deleteAccountButton": "Supprimer le compte",
+  "deleteAccountWarning": "Cette action est irréversible. Exportez d'abord une sauvegarde chiffrée et confirmez que vous l'avez enregistrée ; tous les mots de passe seront définitivement perdus.",
+  "deleteAccountBackupLabel": "J'ai exporté une sauvegarde chiffrée et confirmé que je l'ai enregistrée",
+  "deleteAccountLoginPassword": "Mot de passe de connexion",
+  "deleteAccountEmailCode": "Code e-mail",
+  "deleteAccountSendCode": "Envoyer le code",
+  "deleteAccountCodeSent": "Le code a été envoyé à votre e-mail et est valable 15 minutes.",
+  "deleteAccountResend": "Renvoyer",
+  "deleteAccountResendIn": "Renvoyer dans {{seconds}} s",
+  "deleteAccountConfirm": "Confirmer la suppression",
+  "deleteAccountDeleting": "Suppression…"
 }

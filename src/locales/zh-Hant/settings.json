@@ -26,8 +26,29 @@
     "noLoginRows": "無法在本機讀取保險庫以比較項目。",
     "localCompareUnavailable": "所選欄位無效。"
   },
+  "deleteAccountErrors": {
+    "invalidCredentials": "登入密碼不正確。",
+    "invalidCode": "驗證碼無效或已過期。",
+    "backupRequired": "請先確認已儲存加密備份。",
+    "forbidden": "管理員帳號無法自行刪除。",
+    "rateLimited": "請求過於頻繁，請稍後再試。",
+    "failed": "刪除失敗，請稍後再試。"
+  },
   "minutes": "分鐘",
   "displayName": "顯示名稱",
   "avatarUrl": "頭像連結",
-  "save": "儲存"
+  "save": "儲存",
+  "deleteAccountTitle": "刪除帳號",
+  "deleteAccountDescription": "刪除帳號後，你的保險庫與所有資料將被永久刪除，無法恢復。",
+  "deleteAccountButton": "刪除帳號",
+  "deleteAccountWarning": "此操作無法撤銷。刪除前請先匯出加密備份並確認已儲存；刪除後所有密碼條目都將永久遺失。",
+  "deleteAccountBackupLabel": "我已匯出加密備份並確認已儲存",
+  "deleteAccountLoginPassword": "登入密碼",
+  "deleteAccountEmailCode": "電郵驗證碼",
+  "deleteAccountSendCode": "傳送驗證碼",
+  "deleteAccountCodeSent": "驗證碼已傳送到你的電郵，15 分鐘內有效。",
+  "deleteAccountResend": "重新傳送",
+  "deleteAccountResendIn": "{{seconds}} 秒後可重新傳送",
+  "deleteAccountConfirm": "確認刪除帳號",
+  "deleteAccountDeleting": "正在刪除…"
 }

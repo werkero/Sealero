@@ -26,8 +26,29 @@
     "noLoginRows": "无法在本地读取保险库以比较条目。",
     "localCompareUnavailable": "所选列无效。"
   },
+  "deleteAccountErrors": {
+    "invalidCredentials": "登录密码不正确。",
+    "invalidCode": "验证码无效或已过期。",
+    "backupRequired": "请先确认已保存加密备份。",
+    "forbidden": "管理员账号无法自行删除。",
+    "rateLimited": "请求过于频繁，请稍后再试。",
+    "failed": "删除失败，请稍后重试。"
+  },
   "minutes": "分钟",
   "displayName": "显示名称",
   "avatarUrl": "头像链接",
-  "save": "保存"
+  "save": "保存",
+  "deleteAccountTitle": "删除账号",
+  "deleteAccountDescription": "删除账号后，你的保险库与所有数据将被永久删除，无法恢复。",
+  "deleteAccountButton": "删除账号",
+  "deleteAccountWarning": "此操作无法撤销。删除前请先导出加密备份并确认保存；删除后所有密码条目都将永久丢失。",
+  "deleteAccountBackupLabel": "我已导出加密备份并确认保存",
+  "deleteAccountLoginPassword": "登录密码",
+  "deleteAccountEmailCode": "邮箱验证码",
+  "deleteAccountSendCode": "发送验证码",
+  "deleteAccountCodeSent": "验证码已发送到你的邮箱，15 分钟内有效。",
+  "deleteAccountResend": "重新发送",
+  "deleteAccountResendIn": "{{seconds}} 秒后可重新发送",
+  "deleteAccountConfirm": "确认删除账号",
+  "deleteAccountDeleting": "正在删除…"
 }

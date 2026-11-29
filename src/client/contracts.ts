@@ -155,6 +155,10 @@ export interface VaultClient {
   restoreSessionUnlock(blob: UnlockedSessionBlob): Promise<void>
   lock(): void
   logout(): Promise<void>
+  /** Sends the 6-digit account-deletion code to the user's email. */
+  requestDeleteCode(): Promise<void>
+  /** Permanently deletes the account. Requires the login password, the emailed code, and confirmation that an encrypted backup was saved. */
+  deleteAccount(input: { loginPassword: string; emailCode: string; backupExportedConfirmed: boolean }): Promise<void>
   /**
    * Refreshes the access JWT through the HttpOnly refresh cookie and
    * returns the new token. Concurrent callers share one in-flight refresh,

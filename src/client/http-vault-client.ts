@@ -823,6 +823,22 @@ export function createHttpVaultClient(baseUrl = ''): VaultClient {
       dropSession()
     },
 
+    async requestDeleteCode(): Promise<void> {
+      await request<{ code: string; message: string }>('/v1/auth/request-delete-code', { method: 'POST' })
+    },
+
+    async deleteAccount(input: { loginPassword: string; emailCode: string; backupExportedConfirmed: boolean }): Promise<void> {
+      await request<{ code: string; message: string }>('/v1/auth/delete-account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          login_password: input.loginPassword,
+          email_code: input.emailCode,
+          backup_exported_confirmed: input.backupExportedConfirmed,
+        }),
+      })
+    },
+
     getAccessToken() {
       return accessToken
     },
