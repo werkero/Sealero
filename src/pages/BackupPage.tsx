@@ -173,20 +173,18 @@ export function BackupPage({ user, items, loadItem, onExportBackup, onExportBack
         </Card>
 
       <Dialog open={exportDialogOpen} onOpenChange={(open) => { if (!open) closeExportDialog() }}>
-        <DialogContent className="max-h-[calc(100dvh-4rem)] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="max-h-[calc(100dvh-4rem)] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t('backup:exportDialogTitle')}</DialogTitle>
             <DialogDescription>{t('backup:exportDialogDescription')}</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="grid gap-1.5"><span className="text-sm font-medium">{t('backup:exportMasterPassword')}</span><Input type="password" value={exportMasterPassword} autoComplete="current-password" onChange={(event) => setExportMasterPassword(event.target.value)} /></label>
-              <label className="grid gap-1.5"><span className="text-sm font-medium">{t('backup:exportRecoveryKey')}</span><Input type="password" value={exportRecoveryKey} autoComplete="off" placeholder={t('backup:exportRecoveryKeyPlaceholder')} onChange={(event) => setExportRecoveryKey(event.target.value)} /><span className="text-xs text-muted-foreground">{exportRecoveryKeyWordCount} / 24</span></label>
-            </div>
+          <div className="grid gap-4">
+            <label className="grid gap-1.5"><span className="text-sm font-medium">{t('backup:exportMasterPassword')}</span><Input type="password" value={exportMasterPassword} autoComplete="current-password" onChange={(event) => setExportMasterPassword(event.target.value)} /></label>
+            <label className="grid gap-1.5"><span className="text-sm font-medium">{t('backup:exportRecoveryKey')}</span><Input type="password" value={exportRecoveryKey} autoComplete="off" placeholder={t('backup:exportRecoveryKeyPlaceholder')} onChange={(event) => setExportRecoveryKey(event.target.value)} /><span className="text-right text-xs text-muted-foreground">{exportRecoveryKeyWordCount} / 24</span></label>
             {exportError ? <p className="text-sm font-medium text-destructive" role="alert">{t(exportError)}</p> : null}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" disabled={exportBusy || !exportMasterPassword || !exportRecoveryKey.trim()} onClick={() => void confirmExport()}>{exportBusy ? t('backup:backingUp') : t('backup:exportButton')}</Button>
+            <div className="flex justify-end gap-2">
               <Button variant="outline" type="button" onClick={closeExportDialog}>{t('backup:cancel')}</Button>
+              <Button type="button" disabled={exportBusy || !exportMasterPassword || !exportRecoveryKey.trim()} onClick={() => void confirmExport()}>{exportBusy ? t('backup:backingUp') : t('backup:exportButton')}</Button>
             </div>
           </div>
         </DialogContent>
