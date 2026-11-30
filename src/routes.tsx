@@ -190,21 +190,21 @@ function VaultRoute(props: AppRoutesProps & { screen: 'vault' | 'generator' | 's
   }
   if (screen === 'devices') {
     return (
-      <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" activeNav="none" isAdmin={isAdmin} settingsNav settingsActiveItem="devices" settingsBackPath={`/users/${user.id}/settings`} title={t('settings:devicesTitle')} onFilterChange={() => onNavigate(`/users/${user.id}`)} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
+      <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" activeNav="none" isAdmin={isAdmin} settingsNav settingsActiveItem="devices" title={t('settings:devicesTitle')} onFilterChange={() => onNavigate(`/users/${user.id}`)} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
         <DevicesPage vaultClient={vaultClient} />
       </VaultLayout>
     )
   }
   if (screen === 'backup') {
     return (
-      <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" activeNav="none" isAdmin={isAdmin} settingsNav settingsActiveItem="backup" settingsBackPath={`/users/${user.id}/settings`} title={t('settings:backupTitle')} onFilterChange={() => onNavigate(`/users/${user.id}`)} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
+      <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" activeNav="none" isAdmin={isAdmin} settingsNav settingsActiveItem="backup" title={t('settings:backupTitle')} onFilterChange={() => onNavigate(`/users/${user.id}`)} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
         <BackupPage user={user} items={items} loadItem={loadHealthItem} onExportBackup={onExportBackup} onExportBackupFull={onExportBackupFull} />
       </VaultLayout>
     )
   }
   if (screen === 'import') {
     return (
-      <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" activeNav="none" isAdmin={isAdmin} settingsNav settingsActiveItem="import" settingsBackPath={`/users/${user.id}/settings`} title={t('backup:importTitle')} onFilterChange={() => onNavigate(`/users/${user.id}`)} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
+      <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" activeNav="none" isAdmin={isAdmin} settingsNav settingsActiveItem="import" title={t('backup:importTitle')} onFilterChange={() => onNavigate(`/users/${user.id}`)} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
         <ImportPage items={items} loadItem={loadHealthItem} onCreateItem={onImportCreateItem} onUpdateItem={onImportUpdateItem} />
       </VaultLayout>
     )

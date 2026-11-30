@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Smartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { AdminApiError, type AdminClient } from '../client/admin'
 import { Alert, AlertDescription } from '../components/ui/alert'
+import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 import { UserAvatar } from '../components/UserAvatar'
@@ -12,15 +13,13 @@ import { Label } from '../components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import {
-  ADMIN_USER_ACTIONS,
-  ADMIN_USER_DEVICE_COLUMNS,
   ADMIN_USER_FILTER_OPTIONS,
-  ADMIN_USER_LIST_COLUMNS,
-  ADMIN_USER_LOGIN_COLUMNS,
   type AdminUserDetailResponse,
   type AdminUserListItem,
   type UsersResponse,
 } from '../features/admin/contract'
+import { InfoGrid } from '../features/admin/info-grid'
+import { UserBadges } from '../features/admin/user-badges'
 
 
 type AdminTFunction = TFunction<'admin', undefined>
@@ -29,6 +28,12 @@ function formatDateTime(value: string | null): string {
   if (value === null) return '—'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+}
+
+function formatDate(value: string | null): string {
+  if (value === null) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString()
 }
 
 function formatBytes(value: number): string {
@@ -267,72 +272,62 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
   if (selectedId !== null) {
     return (
       <>
-        <div className="mt-4 grid grid-cols-2 gap-4 max-[760px]:grid-cols-1">
-          <Card className="col-span-full max-[760px]:col-auto">
-            <CardHeader>
-              <div className="flex items-center gap-3">
-                {selectedUser === null ? null : (
-                  <UserAvatar displayName={selectedUser.display_name} avatarUrl={selectedUser.avatar_url} email={selectedUser.email} className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-medium text-primary-foreground" />
-                )}
-                <div className="min-w-0">
-                  <CardTitle id="admin-user-detail-title">{selectedUser === null ? (detailLoading ? t('loading') : t('users.selectUserHint')) : (selectedUser.display_name ?? selectedUser.email)}</CardTitle>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {detailError ? <Alert variant="destructive"><AlertDescription>{detailError}</AlertDescription></Alert> : null}
-              {detailLoading ? <p className="text-xs leading-relaxed text-muted-foreground" role="status">{t('loading')}</p> : null}
+        <Card className="mt-4">
+          <CardHeader>
+            <div className="flex items-start gap-4">
               {selectedUser === null ? null : (
-                <dl className="grid grid-cols-3 gap-x-4 gap-y-3 max-[760px]:grid-cols-2">
-                {([
-                  ['email', selectedUser.email],
-                  ['display_name', selectedUser.display_name ?? '—'],
-                  ['created_at', formatDateTime(selectedUser.created_at)],
-                  ['last_login_at', formatDateTime(selectedUser.last_login_at)],
-                  ['email_verified_at', formatDateTime(selectedUser.email_verified_at)],
-                  ['disabled_at', formatDateTime(selectedUser.disabled_at)],
-                  ['is_admin', selectedUser.is_admin ? t('common.yes') : t('common.no')],
-                  ['is_super_admin', selectedUser.is_super_admin ? t('common.yes') : t('common.no')],
-                  ['device_count', String(selectedUser.device_count)],
-                  ['ciphertext_total_bytes', formatBytes(selectedUser.ciphertext_total_bytes)],
-                ] as [string, string][]).map(([key, value]) => (
-                  <div key={key}>
-                    <dt className="text-xs font-medium text-muted-foreground">{t(`users.columns.${key}`)}</dt>
-                    <dd className="mt-1 break-all text-xs text-foreground">{value}</dd>
-                  </div>
-                ))}
-                </dl>
+                <UserAvatar displayName={selectedUser.display_name} avatarUrl={selectedUser.avatar_url} email={selectedUser.email} className="flex size-14 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-medium text-primary-foreground" />
               )}
-            </CardContent>
-          </Card>
+              <div className="min-w-0 flex-1">
+                <CardTitle id="admin-user-detail-title" className="truncate text-lg tracking-tight">{selectedUser === null ? (detailLoading ? t('loading') : t('users.selectUserHint')) : (selectedUser.display_name ?? selectedUser.email)}</CardTitle>
+                {selectedUser === null ? null : (
+                  <>
+                    <p className="mt-0.5 truncate text-sm text-muted-foreground">{selectedUser.email}</p>
+                    <div className="mt-2"><UserBadges user={selectedUser} /></div>
+                  </>
+                )}
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {detailError ? <Alert variant="destructive"><AlertDescription>{detailError}</AlertDescription></Alert> : null}
+            {detailLoading ? <p className="text-xs leading-relaxed text-muted-foreground" role="status">{t('loading')}</p> : null}
+            {selectedUser === null ? null : (
+              <InfoGrid fields={[
+                { label: t('users.columns.created_at'), value: formatDateTime(selectedUser.created_at) },
+                { label: t('users.columns.last_login_at'), value: formatDateTime(selectedUser.last_login_at) },
+                { label: t('users.columns.email_verified_at'), value: formatDateTime(selectedUser.email_verified_at) },
+                { label: t('users.columns.device_count'), value: String(selectedUser.device_count) },
+                { label: t('users.columns.ciphertext_total_bytes'), value: formatBytes(selectedUser.ciphertext_total_bytes) },
+              ]} />
+            )}
+          </CardContent>
+        </Card>
 
+        <div className="mt-4 grid grid-cols-2 gap-4 max-[760px]:grid-cols-1">
           <Card>
             <CardHeader>
               <CardTitle id="admin-user-devices-title">{t('users.devicesTitle')}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="min-w-0 overflow-x-auto">
-                <Table className="w-full min-w-[650px]">
-                  <TableHeader><TableRow>{ADMIN_USER_DEVICE_COLUMNS.map((column) => <TableHead key={column} scope="col">{t(`users.deviceColumns.${column}`)}</TableHead>)}<TableHead scope="col"><span className="sr-only">{t('users.revokeDevice')}</span></TableHead></TableRow></TableHeader>
-                <TableBody>
-                  {detail === null ? (
-                    <TableRow><TableCell colSpan={ADMIN_USER_DEVICE_COLUMNS.length + 1} className="h-[92px] whitespace-normal break-anywhere px-2.5 py-3 text-center text-[12px] text-muted-foreground max-[760px]:pl-[14px] max-[760px]:text-left">{detailLoading ? t('loading') : t('users.selectUserHint')}</TableCell></TableRow>
-                  ) : activeDevices.length === 0 ? (
-                    <TableRow><TableCell colSpan={ADMIN_USER_DEVICE_COLUMNS.length + 1} className="h-[92px] whitespace-normal break-anywhere px-2.5 py-3 text-center text-[12px] text-muted-foreground max-[760px]:pl-[14px] max-[760px]:text-left">{t('users.devicesEmpty')}</TableCell></TableRow>
-                  ) : activeDevices.map((device) => (
-                    <TableRow key={device.id}>
-                      <TableCell className="whitespace-normal break-all px-2 py-3 text-xs text-muted-foreground">{device.device_name}</TableCell>
-                      <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{device.device_type}</TableCell>
-                      <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatDateTime(device.created_at)}</TableCell>
-                      <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatDateTime(device.last_login_at)}</TableCell>
-                      <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">
-                        <Button type="button" disabled={pendingAction !== null} onClick={() => void revokeDevice(device.id)} variant="outline" size="sm">{t('users.revokeDevice')}</Button>
-                      </TableCell>
-                    </TableRow>
+              {detail === null ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">{detailLoading ? t('loading') : t('users.selectUserHint')}</p>
+              ) : activeDevices.length === 0 ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">{t('users.devicesEmpty')}</p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {activeDevices.map((device) => (
+                    <div key={device.id} className="flex flex-wrap items-center gap-3 rounded-lg bg-muted px-3 py-2.5">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-background text-muted-foreground"><Smartphone className="size-4" aria-hidden="true" /></span>
+                      <div className="min-w-0 flex-1">
+                        <strong className="block truncate text-sm font-medium">{device.device_name}</strong>
+                        <span className="block truncate text-xs text-muted-foreground">{device.device_type} · {formatDate(device.created_at)} · {t('users.columns.last_login_at')} {formatDate(device.last_login_at)}</span>
+                      </div>
+                      <Button type="button" disabled={pendingAction !== null} onClick={() => void revokeDevice(device.id)} variant="outline" size="sm">{t('users.revokeDevice')}</Button>
+                    </div>
                   ))}
-                </TableBody>
-              </Table>
-            </div>
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -341,28 +336,29 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
               <CardTitle id="admin-user-login-title">{t('users.loginHistoryTitle')}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="min-w-0 overflow-x-auto">
-                <Table className="w-full min-w-[650px]">
-                  <TableHeader><TableRow>{ADMIN_USER_LOGIN_COLUMNS.map((column) => <TableHead key={column} scope="col">{t(`users.loginColumns.${column}`)}</TableHead>)}</TableRow></TableHeader>
-                <TableBody>
-                  {detail === null ? (
-                    <TableRow><TableCell colSpan={ADMIN_USER_LOGIN_COLUMNS.length} className="h-[92px] whitespace-normal break-anywhere px-2.5 py-3 text-center text-[12px] text-muted-foreground max-[760px]:pl-[14px] max-[760px]:text-left">{detailLoading ? t('loading') : t('users.selectUserHint')}</TableCell></TableRow>
-                  ) : loginHistory.length === 0 ? (
-                    <TableRow><TableCell colSpan={ADMIN_USER_LOGIN_COLUMNS.length} className="h-[92px] whitespace-normal break-anywhere px-2.5 py-3 text-center text-[12px] text-muted-foreground max-[760px]:pl-[14px] max-[760px]:text-left">{t('users.loginHistoryEmpty')}</TableCell></TableRow>
-                  ) : loginHistory.map((entry) => (
-                    <TableRow key={entry.id}>
-                      <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatDateTime(entry.created_at)}</TableCell>
-                      <TableCell className="whitespace-normal break-all px-2 py-3 text-xs text-muted-foreground">{entry.device_name ?? '—'}</TableCell>
-                      <TableCell className="whitespace-normal break-all px-2 py-3 text-xs text-muted-foreground">{entry.device_id ?? '—'}</TableCell>
-                      <TableCell className="whitespace-normal break-all px-2 py-3 text-xs text-muted-foreground">{entry.ip_address ?? '—'}</TableCell>
-                      <TableCell className="whitespace-normal break-all px-2 py-3 text-xs text-muted-foreground">{entry.user_agent ?? '—'}</TableCell>
-                      <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{entry.result}</TableCell>
-                      <TableCell className="whitespace-normal break-all px-2 py-3 text-xs text-muted-foreground">{entry.failure_code ?? '—'}</TableCell>
-                    </TableRow>
+              {detail === null ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">{detailLoading ? t('loading') : t('users.selectUserHint')}</p>
+              ) : loginHistory.length === 0 ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">{t('users.loginHistoryEmpty')}</p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {loginHistory.map((entry) => (
+                    <div key={entry.id} className="flex flex-wrap items-center gap-3 rounded-lg bg-muted px-3 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <strong className="block text-sm font-medium">{formatDateTime(entry.created_at)}</strong>
+                        <span className="block truncate text-xs text-muted-foreground">{entry.device_name ?? '—'} · {entry.ip_address ?? '—'}</span>
+                        {entry.user_agent ? <span className="block truncate text-xs text-muted-foreground">{entry.user_agent}</span> : null}
+                        {entry.failure_code ? <span className="block truncate text-xs text-destructive">{entry.failure_code}</span> : null}
+                      </div>
+                      {entry.result === 'success' ? (
+                        <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">{t('users.loginSuccess')}</Badge>
+                      ) : (
+                        <Badge variant="destructive">{t('users.loginFailed')}</Badge>
+                      )}
+                    </div>
                   ))}
-                </TableBody>
-              </Table>
-            </div>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -372,40 +368,47 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
             <CardTitle id="admin-user-actions-title">{t('users.actionsTitle')}</CardTitle>
             <CardDescription>{selectedUser === null ? (detailLoading ? t('loading') : t('users.selectUserHint')) : selectedUser.email}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex flex-wrap gap-2">
-            {ADMIN_USER_ACTIONS.map((action) => {
-              const disabled = selectedUser === null || pendingAction !== null ||
-                (action === 'disable' && selectedUser?.disabled_at !== null) ||
-                (action === 'enable' && selectedUser?.disabled_at === null) ||
-                (action === 'delete' && (isSelf || selectedUser?.is_super_admin === true)) ||
-                (action === 'make_admin' && selectedUser?.is_admin === true) ||
-                (action === 'remove_admin' && (selectedUser?.is_admin !== true || isSelf || selectedUser?.is_super_admin === true))
-              return (
-                <Button
-                  key={action}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => {
-                    if (selectedUser === null) return
-                    if (action === 'delete') { setConfirmAction('delete'); setConfirmPassword(''); setActionMessage('') }
-                    else void runDirectAction(action, selectedUser)
-                  }}
-                  variant="outline"
-                >
-                  {t(`users.actions.${action}`)}
+          <CardContent className="space-y-5">
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">{t('users.statusLabel')}</p>
+              <div className="flex flex-wrap gap-2">
+                {(['disable', 'enable'] as const).map((action) => {
+                  const disabled = selectedUser === null || pendingAction !== null ||
+                    (action === 'disable' && selectedUser?.disabled_at !== null) ||
+                    (action === 'enable' && selectedUser?.disabled_at === null)
+                  return (
+                    <Button key={action} type="button" disabled={disabled} onClick={() => { if (selectedUser !== null) void runDirectAction(action, selectedUser) }} variant="outline">
+                      {t(`users.actions.${action}`)}
+                    </Button>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">{t('users.roleLabel')}</p>
+              <div className="flex flex-wrap gap-2">
+                {(['make_admin', 'remove_admin'] as const).map((action) => {
+                  const disabled = selectedUser === null || pendingAction !== null ||
+                    (action === 'make_admin' && selectedUser?.is_admin === true) ||
+                    (action === 'remove_admin' && (selectedUser?.is_admin !== true || isSelf || selectedUser?.is_super_admin === true))
+                  return (
+                    <Button key={action} type="button" disabled={disabled} onClick={() => { if (selectedUser !== null) void runDirectAction(action, selectedUser) }} variant="outline">
+                      {t(`users.actions.${action}`)}
+                    </Button>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="space-y-2 border-t pt-4">
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" disabled={selectedUser === null || pendingAction !== null || isSelf || selectedUser?.is_super_admin === true} onClick={() => { setConfirmAction('delete'); setConfirmPassword(''); setActionMessage('') }} variant="destructive">
+                  {t('users.actions.delete')}
                 </Button>
-              )
-            })}
-            <Button
-              type="button"
-              disabled={selectedUser === null || pendingAction !== null}
-              onClick={() => { setConfirmAction('revoke_all_devices'); setConfirmPassword(''); setActionMessage('') }}
-              variant="outline"
-            >
-              {t('users.revokeAllDevices')}
-            </Button>
-          </div>
+                <Button type="button" disabled={selectedUser === null || pendingAction !== null} onClick={() => { setConfirmAction('revoke_all_devices'); setConfirmPassword(''); setActionMessage('') }} variant="outline">
+                  {t('users.revokeAllDevices')}
+                </Button>
+              </div>
+            </div>
             {confirmAction !== null && selectedUser !== null ? (
               <div className="grid gap-2 rounded-lg border bg-muted p-3">
                 <strong className="text-xs text-foreground">{confirmAction === 'delete' ? t('users.confirmDelete') : t('users.confirmRevokeAll')}</strong>
@@ -475,27 +478,39 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
           </div>
 
           <div className="min-w-0 overflow-x-auto">
-            <Table className="w-full min-w-[970px]">
+            <Table className="w-full">
               <TableHeader>
-                <TableRow>{ADMIN_USER_LIST_COLUMNS.map((column) => <TableHead key={column} scope="col">{t(`users.columns.${column}`)}</TableHead>)}</TableRow>
+                <TableRow>
+                  <TableHead scope="col">{t('users.columns.email')}</TableHead>
+                  <TableHead scope="col">{t('users.roleLabel')}</TableHead>
+                  <TableHead scope="col">{t('users.columns.created_at')}</TableHead>
+                  <TableHead scope="col">{t('users.columns.last_login_at')}</TableHead>
+                  <TableHead scope="col">{t('users.columns.device_count')}</TableHead>
+                  <TableHead scope="col">{t('users.columns.ciphertext_total_bytes')}</TableHead>
+                </TableRow>
               </TableHeader>
             <TableBody>
               {listLoading && list === null ? (
-                <TableRow><TableCell colSpan={ADMIN_USER_LIST_COLUMNS.length} className="h-[92px] whitespace-normal break-anywhere px-2.5 py-3 text-center text-[12px] text-muted-foreground max-[760px]:pl-[14px] max-[760px]:text-left">{t('loading')}</TableCell></TableRow>
+                <TableRow><TableCell colSpan={6} className="h-[92px] text-center text-xs text-muted-foreground">{t('loading')}</TableCell></TableRow>
               ) : list !== null && list.users.length > 0 ? list.users.map((user) => (
-                <TableRow key={user.id} className={selectedId === user.id ? 'bg-muted' : undefined}>
-                  <TableCell className="whitespace-normal break-all px-2 py-3 text-xs text-muted-foreground"><button type="button" onClick={() => void selectUser(user.id)} className="cursor-pointer border-0 bg-transparent p-0 text-left text-xs font-semibold text-primary underline-offset-2 hover:underline">{user.email}</button></TableCell>
-                  <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatDateTime(user.created_at)}</TableCell>
-                  <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatDateTime(user.last_login_at)}</TableCell>
-                  <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatDateTime(user.email_verified_at)}</TableCell>
-                  <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{user.is_admin ? t('common.yes') : t('common.no')}</TableCell>
-                  <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{user.is_super_admin ? t('common.yes') : t('common.no')}</TableCell>
-                  <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatDateTime(user.disabled_at)}</TableCell>
+                <TableRow key={user.id} onClick={() => void selectUser(user.id)} className="cursor-pointer hover:bg-muted/50">
+                  <TableCell className="px-2 py-3">
+                    <span className="flex items-center gap-3">
+                      <UserAvatar displayName={user.display_name} avatarUrl={user.avatar_url} email={user.email} className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground" />
+                      <span className="min-w-0">
+                        <button type="button" onClick={(event) => { event.stopPropagation(); void selectUser(user.id) }} className="block cursor-pointer truncate border-0 bg-transparent p-0 text-left text-sm font-medium text-foreground hover:text-primary">{user.display_name ?? user.email}</button>
+                        <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
+                      </span>
+                    </span>
+                  </TableCell>
+                  <TableCell className="px-2 py-3"><UserBadges user={user} /></TableCell>
+                  <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatDate(user.created_at)}</TableCell>
+                  <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatDate(user.last_login_at)}</TableCell>
                   <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{user.device_count}</TableCell>
                   <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatBytes(user.ciphertext_total_bytes)}</TableCell>
                 </TableRow>
               )) : (
-                <TableRow><TableCell colSpan={ADMIN_USER_LIST_COLUMNS.length} className="h-[92px] whitespace-normal break-anywhere px-2.5 py-3 text-center text-[12px] text-muted-foreground max-[760px]:pl-[14px] max-[760px]:text-left">{t('users.noUsers')}</TableCell></TableRow>
+                <TableRow><TableCell colSpan={6} className="h-[92px] text-center text-xs text-muted-foreground">{t('users.noUsers')}</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

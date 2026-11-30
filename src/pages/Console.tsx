@@ -1,18 +1,23 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Activity, ChevronLeft, ChevronRight, Database, LayoutGrid, Plus, ScrollText, Settings, Shield, Smartphone, UserPlus, Users as UsersIcon } from 'lucide-react'
+import { Activity, ChevronLeft, ChevronRight, Database, Eye, LayoutGrid, MoreVertical, Pencil, Plus, ScrollText, Settings, Shield, Smartphone, Trash2, UserPlus, Users as UsersIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { BackendShell } from '../App'
 import { Alert, AlertDescription } from '../components/ui/alert'
+import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card'
 import { Checkbox } from '../components/ui/checkbox'
-import { DropdownMenuItem } from '../components/ui/dropdown-menu'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
 import { SidebarGroup, SidebarGroupContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '../components/ui/sidebar'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
+import { UserAvatar } from '../components/UserAvatar'
+import { InfoGrid } from '../features/admin/info-grid'
+import { PermissionChips } from '../features/admin/permission-chips'
 import type { AppearancePreference } from '../features/settings/preferences'
 import type { VaultIdentity } from '../client/contracts'
 import { AdminApiError, createAdminClient, type AdminClient } from '../client/admin'
@@ -233,6 +238,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState('')
   const [addUserEmail, setAddUserEmail] = useState('')
+  const [addUserDialogOpen, setAddUserDialogOpen] = useState(false)
   const [detailPendingUserId, setDetailPendingUserId] = useState<string | null>(null)
   const [confirmDeleteRole, setConfirmDeleteRole] = useState<AdminRole | null>(null)
 
@@ -345,6 +351,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       await adminClient.assignRole(detailRole.id, target.id)
       setRolesMessage(t('roles.actionDone'))
       setAddUserEmail('')
+      setAddUserDialogOpen(false)
       await loadDetailUsers(detailRole)
       await loadRoles()
     } catch (error: unknown) {
@@ -765,26 +772,23 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     const toggleKey = (key: string) => {
       setEditorKeys((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key])
     }
+    const toggleModule = (moduleKeys: readonly string[]) => {
+      const allSelected = moduleKeys.every((key) => editorKeys.includes(key))
+      if (allSelected) setEditorKeys(editorKeys.filter((key) => !moduleKeys.includes(key)))
+      else setEditorKeys([...new Set([...editorKeys, ...moduleKeys])])
+    }
     return (
       <>
         {rolesMessage ? <Alert><AlertDescription>{rolesMessage}</AlertDescription></Alert> : null}
         <form onSubmit={(event) => void saveRoleEditor(event)}>
-          <Button type="button" onClick={() => setEditingRole(null)} variant="outline">
-            <ChevronLeft size={16} aria-hidden="true" /> {t('roles.backToList')}
-          </Button>
           <Card className="mt-4">
-            <CardHeader>
-              <CardTitle id="admin-role-editor-title">
-                {isNew ? t('roles.newRole') : isSuperAdmin ? t('roles.viewRole') : t('roles.editRole')}
-              </CardTitle>
-            </CardHeader>
             <CardContent className="grid gap-4">
               <div className="grid gap-1.5">
                 <Label>{t('roles.nameLabel')}</Label>
                 {isNew ? (
                   <Input value={editorName} onChange={(event) => setEditorName(event.target.value)} placeholder={t('roles.namePlaceholder')} required />
                 ) : (
-                  <span className="text-xs font-medium text-foreground">{editorName}</span>
+                  <span className="text-sm font-medium text-foreground">{editorName}</span>
                 )}
               </div>
               <div className="grid gap-1.5">
@@ -793,23 +797,36 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
               </div>
               <div className="grid gap-2.5">
                 <span className="text-xs font-medium text-muted-foreground">{t('roles.permissionsLabel')}</span>
-                {grouped.map(({ module, permissions }) => (
-                  <div key={module}>
-                    <p className="mb-2 text-xs font-semibold text-foreground">{t(`permissions.modules.${module}`)}</p>
-                    <div className="grid gap-2">
-                      {permissions.map((permission) => (
-                        <Label key={permission.key} className="flex cursor-pointer items-start gap-2 text-xs leading-relaxed font-normal text-muted-foreground">
-                          <Checkbox checked={editorKeys.includes(permission.key)} disabled={isSuperAdmin} onCheckedChange={() => toggleKey(permission.key)} className="mt-0.5" />
-                          <span>
-                            <code className="text-foreground">{permission.key}</code>
-                            {' — '}
-                            {t(`permissions.descriptions.${permissionDescriptionKey[permission.key] ?? 'overviewRead'}`)}
-                          </span>
-                        </Label>
-                      ))}
+                {grouped.map(({ module, permissions }) => {
+                  const moduleKeys = permissions.map((permission) => permission.key)
+                  const selectedCount = moduleKeys.filter((key) => editorKeys.includes(key)).length
+                  const allSelected = selectedCount === moduleKeys.length
+                  return (
+                    <div key={module} className="rounded-lg border bg-muted/40 p-3">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <p className="text-xs font-semibold text-foreground">{t(`permissions.modules.${module}`)}</p>
+                        <span className="flex items-center gap-2">
+                          <span className="text-xs text-muted-foreground">{selectedCount}/{moduleKeys.length}</span>
+                          {!isSuperAdmin ? (
+                            <Button type="button" variant="ghost" size="sm" onClick={() => toggleModule(moduleKeys)} className="h-6 px-2 text-xs">{allSelected ? t('roles.deselectAll') : t('roles.selectAll')}</Button>
+                          ) : null}
+                        </span>
+                      </div>
+                      <div className="grid gap-2">
+                        {permissions.map((permission) => (
+                          <Label key={permission.key} className="flex cursor-pointer items-start gap-2 text-xs leading-relaxed font-normal text-muted-foreground">
+                            <Checkbox checked={editorKeys.includes(permission.key)} disabled={isSuperAdmin} onCheckedChange={() => toggleKey(permission.key)} className="mt-0.5" />
+                            <span>
+                              <code className="text-foreground">{permission.key}</code>
+                              {' — '}
+                              {t(`permissions.descriptions.${permissionDescriptionKey[permission.key] ?? 'overviewRead'}`)}
+                            </span>
+                          </Label>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </CardContent>
             {!isSuperAdmin ? (
@@ -834,53 +851,72 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       <>
         {rolesMessage ? <Alert><AlertDescription>{rolesMessage}</AlertDescription></Alert> : null}
         {detailError ? <Alert variant="destructive"><AlertDescription>{detailError}</AlertDescription></Alert> : null}
-        <Button type="button" onClick={() => { setDetailRole(null); setDetailUsers(null) }} variant="outline">
-          <ChevronLeft size={16} aria-hidden="true" /> {t('roles.backToList')}
-        </Button>
         <Card className="mt-4">
           <CardHeader>
-            <CardTitle id="admin-role-users-title">{t('roles.roleUsers')} · {role.name}</CardTitle>
+            <div className="flex items-start gap-4">
+              <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"><Shield className="size-6" aria-hidden="true" /></span>
+              <div className="min-w-0 flex-1">
+                <CardTitle id="admin-role-detail-title" className="truncate text-lg tracking-tight">{role.name}</CardTitle>
+                {role.description ? <p className="mt-0.5 truncate text-sm text-muted-foreground">{role.description}</p> : null}
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {role.is_system ? <Badge variant="secondary">{t('roles.systemRole')}</Badge> : null}
+                  <PermissionChips keys={role.permission_keys} all={isSuperAdmin} />
+                </div>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <InfoGrid fields={[
+              { label: t('users.columns.created_at'), value: formatDateTime(role.created_at) },
+              { label: t('roles.tableUsers'), value: String(role.user_count) },
+              { label: t('roles.tablePermissions'), value: isSuperAdmin ? t('roles.allPermissions') : t('roles.permissionCount', { count: role.permission_keys.length }) },
+            ]} />
+          </CardContent>
+        </Card>
+        <Card className="mt-4">
+          <CardHeader>
+            <CardTitle id="admin-role-users-title">{t('roles.roleUsers')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {!isSuperAdmin ? (
-              <form onSubmit={(event) => void addRoleUser(event)} className="flex items-center gap-2">
-                <Input value={addUserEmail} onChange={(event) => setAddUserEmail(event.target.value)} placeholder={t('roles.addUserPlaceholder')} type="email" required />
-                <Button type="submit" variant="outline">{t('roles.addUser')}</Button>
-              </form>
-            ) : null}
-            <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('users.columns.email')}</TableHead>
-                  <TableHead>{t('users.columns.created_at')}</TableHead>
-                  <TableHead>{t('roles.tableActions')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {detailLoading && detailUsers === null ? (
-                  <TableRow><TableCell colSpan={3} className="h-[92px] px-2.5 py-3 text-center text-[12px] text-muted-foreground">{t('loading')}</TableCell></TableRow>
-                ) : detailUsers !== null && detailUsers.length === 0 ? (
-                  <TableRow><TableCell colSpan={3} className="h-[92px] px-2.5 py-3 text-center text-[12px] text-muted-foreground">{t('roles.empty')}</TableCell></TableRow>
-                ) : (detailUsers ?? []).map((target) => (
-                  <TableRow key={target.id}>
-                    <TableCell className="whitespace-normal break-all px-2 py-3 text-xs">{target.email}</TableCell>
-                    <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatDateTime(target.created_at)}</TableCell>
-                    <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">
-                      {isSuperAdmin ? (
-                        <span className="text-xs text-muted-foreground">{t('roles.unchangeable')}</span>
-                      ) : (
-                        <Button type="button" disabled={detailPendingUserId !== null || target.id === currentUserId} onClick={() => void removeRoleUser(target)} variant="outline">{t('roles.removeUser')}</Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
+            {detailLoading && detailUsers === null ? (
+              <p className="text-xs leading-relaxed text-muted-foreground">{t('loading')}</p>
+            ) : detailUsers !== null && detailUsers.length === 0 ? (
+              <p className="text-xs leading-relaxed text-muted-foreground">{t('roles.empty')}</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {(detailUsers ?? []).map((target) => (
+                  <div key={target.id} className="flex flex-wrap items-center gap-3 rounded-lg bg-muted px-3 py-2.5">
+                    <UserAvatar displayName={target.display_name} avatarUrl={target.avatar_url} email={target.email} className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground" />
+                    <div className="min-w-0 flex-1">
+                      <strong className="block truncate text-sm font-medium">{target.display_name ?? target.email}</strong>
+                      <span className="block truncate text-xs text-muted-foreground">{target.email} · {formatDateTime(target.created_at)}</span>
+                    </div>
+                    {isSuperAdmin ? (
+                      <span className="text-xs text-muted-foreground">{t('roles.unchangeable')}</span>
+                    ) : (
+                      <Button type="button" disabled={detailPendingUserId !== null || target.id === currentUserId} onClick={() => void removeRoleUser(target)} variant="outline" size="sm">{t('roles.removeUser')}</Button>
+                    )}
+                  </div>
                 ))}
-              </TableBody>
-            </Table>
-          </div>
+              </div>
+            )}
             {detailUsers !== null && detailUsers.length >= 100 ? <p className="text-xs leading-relaxed text-muted-foreground">{t('roles.showsFirst', { count: detailUsers.length })}</p> : null}
           </CardContent>
         </Card>
+        <Dialog open={addUserDialogOpen} onOpenChange={setAddUserDialogOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>{t('roles.addUser')}</DialogTitle>
+            </DialogHeader>
+            <form onSubmit={(event) => void addRoleUser(event)} className="grid gap-4">
+              <Input value={addUserEmail} onChange={(event) => setAddUserEmail(event.target.value)} placeholder={t('roles.addUserPlaceholder')} type="email" required autoFocus />
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setAddUserDialogOpen(false)}>{t('common:cancel')}</Button>
+                <Button type="submit">{t('roles.addUser')}</Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       </>
     )
   }
@@ -908,8 +944,8 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
               <TableHeader>
                 <TableRow>
                   <TableHead>{t('roles.tableRole')}</TableHead>
-                  <TableHead>{t('roles.tableUsers')}</TableHead>
                   <TableHead>{t('roles.tablePermissions')}</TableHead>
+                  <TableHead>{t('roles.tableUsers')}</TableHead>
                   <TableHead>{t('roles.tableActions')}</TableHead>
                 </TableRow>
               </TableHeader>
@@ -919,25 +955,36 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
                 ) : roles !== null && roles.length === 0 ? (
                   <TableRow><TableCell colSpan={4} className="h-[92px] px-2.5 py-3 text-center text-[12px] text-muted-foreground">{t('roles.empty')}</TableCell></TableRow>
                 ) : (roles ?? []).map((role) => (
-                  <TableRow key={role.id}>
-                    <TableCell className="whitespace-normal break-all px-2 py-3 text-xs">
-                      <span className="font-medium">{role.name}</span>
-                      {role.description ? <span className="block text-muted-foreground">{role.description}</span> : null}
+                  <TableRow key={role.id} onClick={() => openRoleDetail(role)} className="cursor-pointer hover:bg-muted/50">
+                    <TableCell className="px-2 py-3">
+                      <button type="button" onClick={(event) => { event.stopPropagation(); openRoleDetail(role) }} className="block cursor-pointer truncate border-0 bg-transparent p-0 text-left text-sm font-medium text-foreground hover:text-primary">{role.name}</button>
                     </TableCell>
+                    <TableCell className="px-2 py-3"><PermissionChips keys={role.permission_keys} all={role.name === 'super_admin'} /></TableCell>
                     <TableCell className="whitespace-nowrap px-2 py-3 text-xs tabular-nums text-muted-foreground">{role.user_count}</TableCell>
-                    <TableCell className="whitespace-normal break-all px-2 py-3 text-xs text-muted-foreground">
-                      {role.name === 'super_admin' ? t('roles.allPermissions')
-                        : role.permission_keys.length === 0 ? t('roles.noPermissions')
-                        : t('roles.permissionCount', { count: role.permission_keys.length })}
-                    </TableCell>
                     <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">
-                      <div className="flex gap-2">
-                        <Button type="button" onClick={() => openRoleDetail(role)} variant="outline">{t('roles.roleUsers')}</Button>
-                        <Button type="button" onClick={() => openRoleEditor(role)} variant="outline">{role.name === 'super_admin' ? t('roles.viewRole') : t('roles.editRole')}</Button>
-                        {!role.is_system ? (
-                          <Button type="button" onClick={() => setConfirmDeleteRole(role)} variant="outline">{t('roles.deleteRole')}</Button>
-                        ) : null}
-                      </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={t('roles.moreOptions')} onClick={(event) => event.stopPropagation()}>
+                            <MoreVertical size={16} aria-hidden="true" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => openRoleDetail(role)}>
+                            <UsersIcon size={16} aria-hidden="true" />
+                            {t('roles.roleUsers')}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => openRoleEditor(role)}>
+                            {role.name === 'super_admin' ? <Eye size={16} aria-hidden="true" /> : <Pencil size={16} aria-hidden="true" />}
+                            {role.name === 'super_admin' ? t('roles.viewRole') : t('roles.editRole')}
+                          </DropdownMenuItem>
+                          {!role.is_system ? (
+                            <DropdownMenuItem variant="destructive" onClick={() => setConfirmDeleteRole(role)}>
+                              <Trash2 size={16} aria-hidden="true" />
+                              {t('roles.deleteRole')}
+                            </DropdownMenuItem>
+                          ) : null}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -950,18 +997,30 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     )
   }
 
+  const rolesBack = section === 'roles' && editingRole !== null
+    ? () => setEditingRole(null)
+    : section === 'roles' && detailRole !== null
+      ? () => { setDetailRole(null); setDetailUsers(null) }
+      : null
+  const topbarBack = section === 'users' ? userDetailBack : section === 'roles' ? rolesBack : null
+
   return (
     <BackendShell
       user={user}
       onNavigate={onNavigate}
       onLogout={onLogout}
-      title={section === 'users' && userDetailBack ? t('users.detailsTitle') : section === 'overview' ? t('overview.title') : section === 'users' ? t('users.title') : section === 'roles' ? t('roles.title') : section === 'settings' ? t('settings.title') : t('audit.title')}
-      topbarAction={section === 'users' && userDetailBack ? (
-        <Button type="button" variant="ghost" size="icon" aria-label={t('users.backToList')} onClick={userDetailBack}>
+      title={section === 'users' && userDetailBack ? t('users.detailsTitle') : section === 'overview' ? t('overview.title') : section === 'users' ? t('users.title') : section === 'roles' && editingRole !== null ? (editingRole === 'new' ? t('roles.newRole') : editingRole.name === 'super_admin' ? t('roles.viewRole') : t('roles.editRole')) : section === 'roles' && detailRole !== null ? detailRole.name : section === 'roles' ? t('roles.title') : section === 'settings' ? t('settings.title') : t('audit.title')}
+      topbarAction={topbarBack !== null ? (
+        <Button type="button" variant="ghost" size="icon" aria-label={section === 'users' ? t('users.backToList') : t('roles.backToList')} onClick={topbarBack}>
           <ChevronLeft className="size-4" aria-hidden="true" />
         </Button>
       ) : undefined}
-      topbarEndAction={section === 'roles' && editingRole === null && detailRole === null ? (
+      topbarEndAction={section === 'roles' && detailRole !== null && detailRole.name !== 'super_admin' ? (
+        <Button type="button" variant="outline" onClick={() => setAddUserDialogOpen(true)}>
+          <UserPlus className="size-4" aria-hidden="true" />
+          {t('roles.addUser')}
+        </Button>
+      ) : section === 'roles' && editingRole === null && detailRole === null ? (
         <Button type="button" variant="outline" onClick={() => openRoleEditor('new')}>
           <Plus className="size-4" aria-hidden="true" />
           {t('roles.addRole')}
