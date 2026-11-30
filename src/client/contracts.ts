@@ -190,6 +190,14 @@ export interface VaultClient {
    * The token itself is never persisted or rendered anywhere.
    */
   getAccessToken?: () => string | null
+  /**
+   * Registers a handler the adapter calls when the refresh token is rejected
+   * (the session is dead) while an authenticated request is in flight. The
+   * session layer uses it to clear the React session state so the app routes
+   * back to /login instead of sitting on a page whose requests all fail.
+   * Pass null to unregister.
+   */
+  setSessionExpiredHandler?(handler: (() => void) | null): void
 }
 
 /** API response DTOs defined by System Design v1.46 §5.1; these are ciphertext, not UI models. */

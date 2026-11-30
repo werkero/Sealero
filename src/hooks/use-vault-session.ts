@@ -444,7 +444,13 @@ export function useVaultSession(client: VaultClient) {
     }
   }, [client])
 
-  const logout = useCallback(() => {
+  /**
+   * Clears the local session state (React state + stored unlock + client
+   * lock). Used by logout and by the session-expired handler: when the
+   * refresh token dies mid-session the client notifies us, and clearing
+   * `user` here is what makes App route back to /login.
+   */
+  const clearSessionState = useCallback(() => {
     cancelPending()
     const userId = userIdRef.current
     userIdRef.current = null
@@ -458,10 +464,22 @@ export function useVaultSession(client: VaultClient) {
     setIsAdmin(false)
     setLockedAfterLogin(false)
     setUser(null)
+  }, [cancelPending, client])
+
+  const logout = useCallback(() => {
+    clearSessionState()
     void client.logout().catch(() => {
       // Clear the local UI immediately; a production adapter can report remote logout failures separately.
     })
-  }, [cancelPending, client])
+  }, [clearSessionState, client])
+
+  // The client calls this when a refresh fails mid-session (refresh token
+  // rejected or expired). Without it the page would keep looking logged in
+  // while every request fails with 'unauthorized'.
+  useEffect(() => {
+    client.setSessionExpiredHandler?.(clearSessionState)
+    return () => { client.setSessionExpiredHandler?.(null) }
+  }, [client, clearSessionState])
 
   useEffect(() => () => {
     cancelPending()

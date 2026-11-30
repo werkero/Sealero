@@ -100,7 +100,7 @@ export function VaultList({ user, items, isAdmin, autoLockMinutes, onNavigate, o
     setDeletingItem(null)
     void onDeleteItem(target.id).then((deleted) => {
       if (deleted) {
-        window.dispatchEvent(new CustomEvent('sealero:toast', { detail: t('vault:itemDeleted') }))
+        window.dispatchEvent(new CustomEvent('sealero:toast', { detail: { message: t('vault:itemDeleted'), type: 'success' } }))
       }
     })
   }
@@ -123,13 +123,13 @@ export function VaultList({ user, items, isAdmin, autoLockMinutes, onNavigate, o
                   const updated = await onUpdateItem(editingItem.id, input)
                   if (updated) {
                     closeEditor()
-                    window.dispatchEvent(new CustomEvent('sealero:toast', { detail: t('vault:itemUpdated') }))
+                    window.dispatchEvent(new CustomEvent('sealero:toast', { detail: { message: t('vault:itemUpdated'), type: 'success' } }))
                   }
                 } else {
                   const created = await onCreateItem(input)
                   if (!created) return
                   closeEditor()
-                  window.dispatchEvent(new CustomEvent('sealero:toast', { detail: t('vault:itemCreated') }))
+                  window.dispatchEvent(new CustomEvent('sealero:toast', { detail: { message: t('vault:itemCreated'), type: 'success' } }))
                 }
               }}
               onCancel={closeEditor}

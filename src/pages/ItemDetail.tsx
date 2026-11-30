@@ -101,7 +101,7 @@ export function ItemDetail({ user, item, items, isAdmin, autoLockMinutes, onNavi
     setDeleteFailed(false)
     void onDeleteItem(item.id).then((deleted) => {
       if (deleted) {
-        window.dispatchEvent(new CustomEvent('sealero:toast', { detail: t('vault:itemDeleted') }))
+        window.dispatchEvent(new CustomEvent('sealero:toast', { detail: { message: t('vault:itemDeleted'), type: 'success' } }))
       } else {
         setDeleteFailed(true)
       }
@@ -140,7 +140,7 @@ export function ItemDetail({ user, item, items, isAdmin, autoLockMinutes, onNavi
               const updated = await onUpdateItem(item.id, input)
               if (updated) {
                 setEditing(false)
-                window.dispatchEvent(new CustomEvent('sealero:toast', { detail: t('vault:itemUpdated') }))
+                window.dispatchEvent(new CustomEvent('sealero:toast', { detail: { message: t('vault:itemUpdated'), type: 'success' } }))
               }
             }}
             onCancel={() => setEditing(false)}

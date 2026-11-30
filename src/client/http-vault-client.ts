@@ -181,6 +181,8 @@ export function createHttpVaultClient(baseUrl = ''): VaultClient {
   let kekBytes: Uint8Array | null = null
   let vaultKeyRecord: VaultKeyRecord | null = null
   let refreshing: Promise<string> | null = null
+  /** Called when the refresh token is rejected mid-session (the session is dead). Set by the session layer. */
+  let sessionExpiredHandler: (() => void) | null = null
   const versions = new Map<string, number>()
   const dtoCache = new Map<string, EncryptedVaultItemDto>()
 
@@ -262,6 +264,11 @@ export function createHttpVaultClient(baseUrl = ''): VaultClient {
         response = await send(nextToken)
       } catch {
         dropSession()
+        // The session is dead (refresh token rejected or expired): tell the
+        // session layer so it clears the React state and the app routes back
+        // to /login. Without this the page would keep looking logged in
+        // while every request fails.
+        sessionExpiredHandler?.()
         throw new VaultApiError('unauthorized', 401)
       }
     }
@@ -861,6 +868,10 @@ export function createHttpVaultClient(baseUrl = ''): VaultClient {
 
     getAccessToken() {
       return accessToken
+    },
+
+    setSessionExpiredHandler(handler: (() => void) | null) {
+      sessionExpiredHandler = handler
     },
   }
 

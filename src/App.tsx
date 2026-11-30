@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Toaster, toast } from 'sonner'
 import { Archive, Check, ChevronLeft, ChevronUp, Copy, Eye, EyeOff, Languages, LayoutGrid, Lock, LogOut, PanelLeft, Search, Settings, Shield, ShieldCheck, Smartphone, Sparkles, Star, Sun, Upload, User, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom'
@@ -162,7 +163,7 @@ export function BackendShell({ user, nav, bottom, menu, title, topbarAction, top
         </header>
         <div className="flex min-w-0 flex-1 flex-col">{children}</div>
       </SidebarInset>
-      <ToastLayer />
+      <ToastLayer appearancePreference={appearancePreference} />
       <SignOutConfirmDialog open={confirmSignOutOpen} onConfirm={onLogout} onClose={() => setConfirmSignOutOpen(false)} />
     </SidebarProvider>
   )
@@ -460,25 +461,31 @@ export function CopyIcon() {
   return <Copy size={15} strokeWidth={1.5} aria-hidden="true" />
 }
 
-function ToastLayer() {
-  const [message, setMessage] = useState('')
+/**
+ * Sonner toaster + the `sealero:toast` bridge: call sites dispatch a
+ * CustomEvent whose detail is `{ message, type }`, and this forwards it to
+ * Sonner (`toast.success` shows a check, `toast.error` a cross). Position is
+ * top-right: the top-bar title is centered, so top-center would cover it.
+ * `richColors` tints success green and errors red. Theme follows the app's
+ * own appearance preference (system/light/dark), so toasts match light/dark
+ * mode. Toasts auto-dismiss after Sonner's default 4 seconds.
+ */
+type SealeroToastDetail = { message: string; type?: 'success' | 'error' }
 
+function ToastLayer({ appearancePreference }: { appearancePreference: AppearancePreference }) {
   useEffect(() => {
-    let timer = 0
     const showToast = (event: Event) => {
-      const nextMessage = (event as CustomEvent<string>).detail
-      setMessage(nextMessage)
-      window.clearTimeout(timer)
-      timer = window.setTimeout(() => setMessage(''), 3_500)
+      const detail = (event as CustomEvent<string | SealeroToastDetail>).detail
+      if (typeof detail === 'string') { toast(detail); return }
+      if (detail.type === 'success') toast.success(detail.message)
+      else if (detail.type === 'error') toast.error(detail.message)
+      else toast(detail.message)
     }
     window.addEventListener('sealero:toast', showToast)
-    return () => {
-      window.clearTimeout(timer)
-      window.removeEventListener('sealero:toast', showToast)
-    }
+    return () => { window.removeEventListener('sealero:toast', showToast) }
   }, [])
 
-  return message ? <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-sm text-background shadow-lg" role="status" aria-live="polite">{message}</div> : null
+  return <Toaster position="top-right" richColors theme={appearancePreference} icons={{ success: <Check size={18} />, error: <X size={18} /> }} />
 }
 
 export function iconTone(icon: string) {
@@ -717,13 +724,13 @@ function AppShell() {
           )
         })
         if (outcome === 'failed' && generation === copyGenerationRef.current) {
-          window.dispatchEvent(new CustomEvent('sealero:toast', { detail: t('vault:clipboardClearFailed') }))
+          window.dispatchEvent(new CustomEvent('sealero:toast', { detail: { message: t('vault:clipboardClearFailed'), type: 'error' } }))
         }
       }, 30_000)
       copyTimers.current.push(timer)
-      window.dispatchEvent(new CustomEvent('sealero:toast', { detail: t('common:copiedField', { label }) }))
+      window.dispatchEvent(new CustomEvent('sealero:toast', { detail: { message: t('common:copiedField', { label }), type: 'success' } }))
     } catch {
-      if (generation === copyGenerationRef.current) window.dispatchEvent(new CustomEvent('sealero:toast', { detail: t('common:copyFailed') }))
+      if (generation === copyGenerationRef.current) window.dispatchEvent(new CustomEvent('sealero:toast', { detail: { message: t('common:copyFailed'), type: 'error' } }))
     }
   }, [clipboardQueue, t])
 
