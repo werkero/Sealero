@@ -9,6 +9,7 @@
   "collectionSubtitle": "Your saved logins, ready when you need them.",
   "searchLabel": "Search your vault",
   "searchPlaceholder": "Search name, website, or username",
+  "searchMenuLabel": "Search",
   "entryColumn": "ENTRY",
   "categoryColumn": "CATEGORY",
   "updatedColumn": "UPDATED",

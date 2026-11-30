@@ -1,6 +1,15 @@
 import type { EncryptedVaultItemDto, VaultIdentity, VaultItem, VaultItemInput, VaultListItem, VaultListPageDto } from './types'
 
 /** Input for POST /v1/vault-key (System Design §5.1). `expected_wrapping_state_hash` is null on the first upload. */
+export interface DeviceListItem {
+  id: string
+  deviceName: string
+  deviceType: string
+  createdAt: string
+  revokedAt: string | null
+  lastActiveAt: string | null
+}
+
 export interface VaultKeyUploadInput {
   wrapped_dek: string
   nonce: string
@@ -159,6 +168,12 @@ export interface VaultClient {
   requestDeleteCode(): Promise<void>
   /** Permanently deletes the account. Requires the login password, the emailed code, and confirmation that an encrypted backup was saved. */
   deleteAccount(input: { loginPassword: string; emailCode: string; backupExportedConfirmed: boolean }): Promise<void>
+  /** Lists the user's registered devices (GET /v1/devices). */
+  listDevices(signal?: AbortSignal): Promise<DeviceListItem[]>
+  /** Revokes one of the user's devices (DELETE /v1/devices/:id). Revoking logs that device out. */
+  revokeDevice(deviceId: string, signal?: AbortSignal): Promise<void>
+  /** The id of this browser's device row, when login stored one. */
+  getCurrentDeviceId(): string | undefined
   /**
    * Refreshes the access JWT through the HttpOnly refresh cookie and
    * returns the new token. Concurrent callers share one in-flight refresh,

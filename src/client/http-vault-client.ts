@@ -1,5 +1,5 @@
 import type { EncryptedVaultItemDto, VaultIdentity, VaultItem, VaultItemInput, VaultListItem, VaultListPageDto } from './types'
-import type { VaultClient, VaultKeyRecord, VaultKeyUploadInput } from './contracts'
+import type { DeviceListItem, VaultClient, VaultKeyRecord, VaultKeyUploadInput } from './contracts'
 import { buildBackupContainer, type BackupExportItem } from '../features/settings/backup-export.ts'
 import {
   buildDetailJson,
@@ -837,6 +837,26 @@ export function createHttpVaultClient(baseUrl = ''): VaultClient {
           backup_exported_confirmed: input.backupExportedConfirmed,
         }),
       })
+    },
+
+    async listDevices(signal?: AbortSignal): Promise<DeviceListItem[]> {
+      const page = await request<{ devices: Array<{ id: string; device_name: string; device_type: string; created_at: string; revoked_at: string | null; last_active_at: string | null }> }>('/v1/devices', { method: 'GET' }, signal)
+      return page.devices.map((device) => ({
+        id: device.id,
+        deviceName: device.device_name,
+        deviceType: device.device_type,
+        createdAt: device.created_at,
+        revokedAt: device.revoked_at,
+        lastActiveAt: device.last_active_at,
+      }))
+    },
+
+    async revokeDevice(deviceId: string, signal?: AbortSignal): Promise<void> {
+      await request<void>(`/v1/devices/${deviceId}`, { method: 'DELETE' }, signal)
+    },
+
+    getCurrentDeviceId(): string | undefined {
+      return loadStoredDeviceId()
     },
 
     getAccessToken() {

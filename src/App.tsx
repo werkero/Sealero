@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronLeft, ChevronUp, Copy, Eye, EyeOff, Languages, LayoutGrid, Lock, LogOut, PanelLeft, Search, Settings, Shield, ShieldCheck, Sparkles, Star, Sun, X } from 'lucide-react'
+import { Archive, Check, ChevronLeft, ChevronUp, Copy, Eye, EyeOff, Languages, LayoutGrid, Lock, LogOut, PanelLeft, Search, Server, Settings, Shield, ShieldCheck, Smartphone, Sparkles, Star, Sun, Upload, User, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom'
 import { Brand } from './components/Brand'
@@ -217,7 +217,70 @@ export function TopbarBackButton({ label, onClick }: { label: string; onClick: (
   )
 }
 
-export function VaultLayout({ user, items, filter, activeNav = filter === 'favorites' ? 'favorites' : 'vault', isAdmin, autoLockMinutes = DEFAULT_AUTO_LOCK_MINUTES, title, topbarAction, topbarEndAction, appearancePreference, onFilterChange, onNavigate, onLock, onLogout, onAppearanceChange, children }: {
+/** The sidebar menu shown on the Settings page: search, a back-to-vault header, then the settings sections. Clicking a section scrolls the settings page to it. */
+function SettingsSidebarNav({ user, onNavigate, onSearchOpen, activeItem, backPath }: {
+  user: VaultIdentity
+  onNavigate: (path: string) => void
+  onSearchOpen: () => void
+  /** The menu item shown as active; defaults to the account section. */
+  activeItem?: string
+  /** Where the back header goes; defaults to the vault home. */
+  backPath?: string
+}) {
+  const { t } = useTranslation(['common', 'vault', 'settings', 'backup'])
+  const [activeSection, setActiveSection] = useState(activeItem ?? 'settings-account-title')
+  const sections = [
+    { id: 'settings-account-title', icon: User, label: t('settings:accountTitle') },
+    { id: 'settings-server-title', icon: Server, label: t('settings:serverTitle') },
+    { id: 'devices', icon: Smartphone, label: t('settings:devicesTitle'), path: `/users/${user.id}/devices` },
+    { id: 'settings-import-title', icon: Upload, label: t('backup:importTitle') },
+    { id: 'backup', icon: Archive, label: t('settings:backupTitle'), path: `/users/${user.id}/backup` },
+  ]
+  const onSectionClick = (section: { id: string; path?: string }) => {
+    if (section.path) {
+      onNavigate(section.path)
+      return
+    }
+    setActiveSection(section.id)
+    document.getElementById(section.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+  return (
+    <SidebarGroup>
+      <SidebarGroupContent>
+        <SidebarMenu className="gap-2">
+          <SidebarMenuItem>
+            <SidebarMenuButton tooltip={t('vault:searchLabel')} onClick={onSearchOpen} className="h-10 border border-border [&>svg]:size-[18px]">
+              <Search />
+              <span className="min-w-0 flex-1 truncate">{t('vault:searchMenuLabel')}</span>
+              <kbd className="ml-auto shrink-0 rounded border border-border bg-muted px-1.5 py-0.5 font-[inherit] text-[11px] text-muted-foreground group-data-[collapsible=icon]:hidden">⌘ K</kbd>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+        <div className="relative mt-3 flex h-10 items-center px-2">
+          <button type="button" onClick={() => onNavigate(backPath ?? `/users/${user.id}`)} aria-label={t('common:footerBackHome')} title={t('common:footerBackHome')} className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground">
+            <ChevronLeft className="size-[18px]" aria-hidden="true" />
+          </button>
+          <span className="absolute left-1/2 -translate-x-1/2 text-sm font-semibold group-data-[collapsible=icon]:hidden">{t('settings:title')}</span>
+        </div>
+        <SidebarMenu className="mt-3 gap-2">
+          {sections.map((section) => {
+            const Icon = section.icon
+            return (
+              <SidebarMenuItem key={section.id}>
+                <SidebarMenuButton isActive={activeSection === section.id} tooltip={section.label} onClick={() => onSectionClick(section)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
+                  <Icon />
+                  <span>{section.label}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )
+          })}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  )
+}
+
+export function VaultLayout({ user, items, filter, activeNav = filter === 'favorites' ? 'favorites' : 'vault', isAdmin, settingsNav = false, settingsActiveItem, settingsBackPath, autoLockMinutes = DEFAULT_AUTO_LOCK_MINUTES, title, topbarAction, topbarEndAction, appearancePreference, onFilterChange, onNavigate, onLock, onLogout, onAppearanceChange, children }: {
   user: VaultIdentity
   /** All vault items, for the sidebar jump-to search. */
   items: VaultListItem[]
@@ -226,6 +289,12 @@ export function VaultLayout({ user, items, filter, activeNav = filter === 'favor
   activeNav?: 'vault' | 'favorites' | 'generator' | 'health' | 'confirmations' | 'none'
   /** Shows the admin-console entry in the user menu when the session is an admin. */
   isAdmin?: boolean
+  /** When true, the sidebar shows the settings menu (back header + settings sections) instead of the vault menu. */
+  settingsNav?: boolean
+  /** The settings-menu item shown as active (only with settingsNav). */
+  settingsActiveItem?: string
+  /** Where the settings menu's back header goes (only with settingsNav). */
+  settingsBackPath?: string
   /** The user's own auto-lock timeout in minutes, shown in the auto-lock notice. */
   autoLockMinutes?: number
   title?: ReactNode
@@ -281,14 +350,16 @@ export function VaultLayout({ user, items, filter, activeNav = filter === 'favor
       topbarEndAction={topbarEndAction}
       appearancePreference={appearancePreference}
       onAppearanceChange={onAppearanceChange}
-      nav={
+      nav={settingsNav ? (
+        <SettingsSidebarNav user={user} onNavigate={onNavigate} onSearchOpen={() => setSearchOpen(true)} activeItem={settingsActiveItem} backPath={settingsBackPath} />
+      ) : (
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu className="gap-2">
               <SidebarMenuItem>
                 <SidebarMenuButton tooltip={t('vault:searchLabel')} onClick={() => setSearchOpen(true)} className="h-10 border border-border [&>svg]:size-[18px]">
                   <Search />
-                  <span className="min-w-0 flex-1 truncate">{t('vault:searchPlaceholder')}</span>
+                  <span className="min-w-0 flex-1 truncate">{t('vault:searchMenuLabel')}</span>
                   <kbd className="ml-auto shrink-0 rounded border border-border bg-muted px-1.5 py-0.5 font-[inherit] text-[11px] text-muted-foreground group-data-[collapsible=icon]:hidden">⌘ K</kbd>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -329,7 +400,7 @@ export function VaultLayout({ user, items, filter, activeNav = filter === 'favor
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-      }
+      )}
       bottom={autoLockNoticeVisible ? (
         <div className="rounded-lg bg-muted p-3 text-xs leading-relaxed text-muted-foreground">
           <div className="mb-1.5 flex items-center gap-1.5">
