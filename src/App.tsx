@@ -233,7 +233,7 @@ function SettingsSidebarNav({ user, onNavigate, onSearchOpen, activeItem, backPa
     { id: 'settings-account-title', icon: User, label: t('settings:accountTitle') },
     { id: 'settings-server-title', icon: Server, label: t('settings:serverTitle') },
     { id: 'devices', icon: Smartphone, label: t('settings:devicesTitle'), path: `/users/${user.id}/devices` },
-    { id: 'settings-import-title', icon: Upload, label: t('backup:importTitle') },
+    { id: 'import', icon: Upload, label: t('backup:importTitle'), path: `/users/${user.id}/import` },
     { id: 'backup', icon: Archive, label: t('settings:backupTitle'), path: `/users/${user.id}/backup` },
   ]
   const onSectionClick = (section: { id: string; path?: string }) => {
@@ -679,6 +679,16 @@ function AppShell() {
     return updateItem(itemId, input)
   }, [updateItem])
 
+  // Import writes use the same session create/update (local list stays in sync)
+  // but do NOT navigate to the created item, unlike the vault list's create.
+  const handleImportCreateItem = useCallback(async (input: VaultItemInput) => {
+    return createItem(input)
+  }, [createItem])
+
+  const handleImportUpdateItem = useCallback(async (itemId: string, input: VaultItemInput) => {
+    return updateItem(itemId, input)
+  }, [updateItem])
+
   const handleDeleteItem = useCallback(async (itemId: string) => {
     const deleted = await deleteItem(itemId)
     if (deleted && user) navigate(`/users/${user.id}`)
@@ -748,6 +758,8 @@ function AppShell() {
       onOpenItem={(itemId) => void handleOpenItem(itemId)}
       onCreateItem={handleCreateItem}
       onUpdateItem={handleUpdateItem}
+      onImportCreateItem={handleImportCreateItem}
+      onImportUpdateItem={handleImportUpdateItem}
       onDeleteItem={handleDeleteItem}
       onLock={lockVaultExplicit}
       onLogout={handleLogout}

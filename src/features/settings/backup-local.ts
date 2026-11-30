@@ -136,15 +136,6 @@ export function mapCsvRows(rows: string[][], mapping: Partial<Record<ImportField
   return { format: 'csv', headers, rows: entries }
 }
 
-export function getCsvHeaders(source: string): string[] {
-  const rows = csvRows(source)
-  return rows[0].map((header) => header.trim())
-}
-
-export function parseCsvWithMapping(source: string, mapping: Partial<Record<ImportField, number>>): ParsedImportFile {
-  return mapCsvRows(csvRows(source), mapping)
-}
-
 function bitwardenRows(source: string): ParsedImportFile {
   let document: unknown
   try {

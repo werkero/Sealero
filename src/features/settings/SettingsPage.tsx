@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { VaultIdentity, VaultItem, VaultListItem } from '../../client/contracts'
+import type { VaultIdentity } from '../../client/contracts'
 import { VaultApiError } from '../../client/http-vault-client'
-import { getCsvHeaders, getImportFileModifiedAt, parseCsvWithMapping, parseImportText, type ImportField, type ImportedVaultEntry, type ParsedImportFile } from './backup-local'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '../../components/ui/card'
@@ -11,44 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '../../components/ui/input'
 import { UserAvatar } from '../../components/UserAvatar'
 
-const requiredImportFields: ImportField[] = ['name', 'url', 'username', 'password']
-const importFields: ImportField[] = ['name', 'url', 'username', 'password', 'note', 'category', 'tags', 'favorite']
-
-type ImportMatch = { entry: ImportedVaultEntry; kind: 'new' | 'same' | 'changed'; matchedName?: string }
-type ImportChoice = 'update' | 'keep-both' | 'skip'
-
-function normalizeImportUrl(value: string): string {
-  return value.trim().toLowerCase().replace(/\/+$/, '')
-}
-
-function importMatches(entry: ImportedVaultEntry, existing: VaultItem[]): ImportMatch {
-  const url = normalizeImportUrl(entry.url)
-  if (!url || !entry.username) return { entry, kind: 'new' }
-  const matches = existing.filter((item) => normalizeImportUrl(item.url) === url && item.username === entry.username)
-  const exact = matches.find((item) => item.password === entry.password)
-  if (exact) return { entry, kind: 'same', matchedName: exact.name }
-  if (matches[0]) return { entry, kind: 'changed', matchedName: matches[0].name }
-  return { entry, kind: 'new' }
-}
-
-function importErrorTranslationKey(code: string): string {
-  const known: Record<string, string> = {
-    csv_empty: 'errors.emptyFile',
-    csv_missing_header: 'errors.missingHeaders',
-    csv_unclosed_quote: 'errors.malformedCsv',
-    csv_mapping_required: 'errors.mappingRequired',
-    csv_invalid_mapping: 'errors.invalidMapping',
-    bitwarden_json_invalid: 'errors.invalidBitwarden',
-    bitwarden_encrypted_export: 'errors.encryptedBitwarden',
-    import_unsupported_file: 'errors.unsupportedFile',
-  }
-  return known[code] ?? 'errors.parseFailed'
-}
-
-export function SettingsPage({ user, items, loadItem, onRequestDeleteCode, onDeleteAccount, onLogout, isAdmin, autoLockMinutes, onAutoLockMinutesChange, onUpdateUserProfile }: {
+export function SettingsPage({ user, onRequestDeleteCode, onDeleteAccount, onLogout, isAdmin, autoLockMinutes, onAutoLockMinutesChange, onUpdateUserProfile }: {
   user: VaultIdentity
-  items: VaultListItem[]
-  loadItem: (itemId: string) => Promise<VaultItem>
   /** Sends the 6-digit account-deletion code to the user's email. */
   onRequestDeleteCode: () => Promise<void>
   /** Permanently deletes the account. */
@@ -61,16 +24,7 @@ export function SettingsPage({ user, items, loadItem, onRequestDeleteCode, onDel
   onAutoLockMinutesChange: (minutes: number) => Promise<boolean>
   onUpdateUserProfile: (input: { display_name?: string; avatar_url?: string }) => Promise<boolean>
 }) {
-  const { t, i18n: activeI18n } = useTranslation(['settings', 'backup', 'vault', 'common'])
-  const [selectedFileName, setSelectedFileName] = useState('')
-  const [sourceFileModifiedAt, setSourceFileModifiedAt] = useState<string | null>(null)
-  const [importError, setImportError] = useState('')
-  const [mappingHeaders, setMappingHeaders] = useState<string[]>([])
-  const [columnMapping, setColumnMapping] = useState<Partial<Record<ImportField, number>>>({})
-  const [parsedImport, setParsedImport] = useState<ParsedImportFile | null>(null)
-  const [importPreview, setImportPreview] = useState<ImportMatch[] | null>(null)
-  const [isCheckingImport, setIsCheckingImport] = useState(false)
-  const [choices, setChoices] = useState<Record<number, ImportChoice>>({})
+  const { t } = useTranslation(['settings', 'backup', 'vault', 'common'])
   const [profileDisplayName, setProfileDisplayName] = useState(user.display_name ?? '')
   const [profileAvatarUrl, setProfileAvatarUrl] = useState(user.avatar_url ?? '')
   const [profileBusy, setProfileBusy] = useState(false)
@@ -142,63 +96,6 @@ export function SettingsPage({ user, items, loadItem, onRequestDeleteCode, onDel
       setDeleteBusy(false)
     }
   }
-  const csvSourceRef = useRef<string | null>(null)
-  const importInputRef = useRef<HTMLInputElement>(null)
-  const importCounts = useMemo(() => {
-    const rows = importPreview ?? []
-    return {
-      new: rows.filter((row) => row.kind === 'new' || (row.kind === 'changed' && choices[row.entry.sourceIndex] === 'keep-both')).length,
-      skipped: rows.filter((row) => row.kind === 'same' || (row.kind === 'changed' && choices[row.entry.sourceIndex] === 'skip')).length,
-      changed: rows.filter((row) => row.kind === 'changed').length,
-    }
-  }, [choices, importPreview])
-
-  const clearImportPreview = useCallback(() => {
-    csvSourceRef.current = null
-    setSelectedFileName('')
-    setSourceFileModifiedAt(null)
-    setImportError('')
-    setMappingHeaders([])
-    setColumnMapping({})
-    setParsedImport(null)
-    setImportPreview(null)
-    setChoices({})
-    if (importInputRef.current) importInputRef.current.value = ''
-  }, [])
-
-  const parseSelectedFile = useCallback(async (file: File) => {
-    clearImportPreview()
-    setSelectedFileName(file.name)
-    setSourceFileModifiedAt(getImportFileModifiedAt(file.lastModified))
-    let source = ''
-    try {
-      source = await file.text()
-      const parsed = parseImportText(file.name, source)
-      setParsedImport(parsed)
-      if (parsed.rows.length === 0) setImportError('errors.noLoginRows')
-    } catch (error) {
-      const code = error instanceof Error ? error.message : 'import_parse_failed'
-      if (code === 'csv_mapping_required') {
-        csvSourceRef.current = source
-        const csvSource = source
-        try {
-          setMappingHeaders(getCsvHeaders(csvSource))
-        } catch {
-          const headerRows = csvSource.split(/\r?\n/, 1)[0]?.split(',').map((header) => header.trim()) ?? []
-          setMappingHeaders(headerRows)
-        }
-        setImportError('errors.mappingRequired')
-      } else {
-        setImportError(importErrorTranslationKey(code))
-      }
-    }
-  }, [clearImportPreview])
-
-  const onImportFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0]
-    if (file) void parseSelectedFile(file)
-  }
-
   useEffect(() => {
     setProfileDisplayName(user.display_name ?? '')
     setProfileAvatarUrl(user.avatar_url ?? '')
@@ -214,41 +111,6 @@ export function SettingsPage({ user, items, loadItem, onRequestDeleteCode, onDel
     setProfileBusy(false)
     if (!ok) setProfileError('vault:saveFailed')
   }, [profileBusy, profileChanged, profileDisplayName, profileAvatarUrl, onUpdateUserProfile])
-
-  const updateCsvMapping = (field: ImportField, value: string) => {
-    const next = { ...columnMapping }
-    if (value === '') delete next[field]
-    else next[field] = Number(value)
-    setColumnMapping(next)
-  }
-
-  const finishManualMapping = () => {
-    if (!csvSourceRef.current || requiredImportFields.some((field) => columnMapping[field] === undefined)) return
-    try {
-      const mapped = parseCsvWithMapping(csvSourceRef.current, columnMapping)
-      setParsedImport(mapped)
-      setImportError('')
-      csvSourceRef.current = null
-    } catch (error) {
-      setImportError(importErrorTranslationKey(error instanceof Error ? error.message : 'import_parse_failed'))
-    }
-  }
-
-  const buildPreview = async () => {
-    if (!parsedImport) return
-    setIsCheckingImport(true)
-    setImportError('')
-    try {
-      const currentItems = await Promise.all(items.map((item) => loadItem(item.id)))
-      setImportPreview(parsedImport.rows.map((entry) => importMatches(entry, currentItems)))
-      setChoices(Object.fromEntries(parsedImport.rows.map((entry) => [entry.sourceIndex, 'skip'])))
-    } catch {
-      setImportError('errors.localCompareUnavailable')
-      setImportPreview(null)
-    } finally {
-      setIsCheckingImport(false)
-    }
-  }
 
   return (
     <div className="w-full space-y-6 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
@@ -279,58 +141,6 @@ export function SettingsPage({ user, items, loadItem, onRequestDeleteCode, onDel
         </CardContent>
         <CardFooter className="border-t"><span className="text-xs text-muted-foreground">{t('settings:v1ReadOnly')}</span><Badge variant="secondary" className="ml-auto">{t('settings:readOnly')}</Badge></CardFooter>
       </Card>
-
-      <Card aria-labelledby="settings-import-title">
-        <CardHeader>
-          <CardTitle id="settings-import-title" className="scroll-mt-16 text-lg tracking-tight">{t('backup:importTitle')}</CardTitle>
-        </CardHeader>
-          <CardContent className="space-y-4">
-          <div className="flex items-start justify-between gap-3"><div><strong className="block text-sm font-medium">{t('backup:localImportTitle')}</strong><p className="mt-0.5 text-xs text-muted-foreground">{t('backup:localImportDescription')}</p></div><Badge variant="secondary">{t('backup:localOnly')}</Badge></div>
-          <div className="flex flex-wrap items-center gap-2">
-            <input ref={importInputRef} className="sr-only" id="vault-import-file" type="file" accept=".csv,.json,text/csv,application/json" onChange={onImportFileChange} />
-            <Button asChild variant="outline"><label htmlFor="vault-import-file">{t('backup:chooseImportFile')}</label></Button>
-            {parsedImport ? <Button variant="outline" type="button" onClick={clearImportPreview}>{t('backup:clearImport')}</Button> : null}
-          </div>
-          {selectedFileName ? <p className="text-sm text-muted-foreground">{t('backup:selectedFile')}: <strong className="font-medium text-foreground">{selectedFileName}</strong></p> : null}
-          {mappingHeaders.length > 0 && !parsedImport ? (
-            <div className="grid gap-3 rounded-lg bg-muted p-4" aria-label={t('backup:mappingTitle')}>
-              <h3 className="text-sm font-semibold">{t('backup:mappingTitle')}</h3><p className="text-xs text-muted-foreground">{t('backup:mappingDescription')}</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {importFields.map((field) => <label key={field} className="grid gap-1.5"><span className="text-sm font-medium">{t(`backup:fields.${field}`)}{requiredImportFields.includes(field) ? ' *' : ''}</span><select className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={columnMapping[field] ?? '' } onChange={(event) => updateCsvMapping(field, event.target.value)}><option value="">{t('backup:chooseColumn')}</option>{mappingHeaders.map((header, index) => <option key={`${index}-${header}`} value={index}>{header || t('backup:unnamedColumn', { index: index + 1 })}</option>)}</select></label>)}
-              </div>
-              <Button type="button" onClick={finishManualMapping} disabled={requiredImportFields.some((field) => columnMapping[field] === undefined)}>{t('backup:useMapping')}</Button>
-            </div>
-          ) : null}
-          {importError ? <p className="text-sm font-medium text-destructive" role="alert">{t(importError)}</p> : null}
-          {parsedImport ? (
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-3"><div><h3 className="text-sm font-semibold">{t('backup:previewTitle')}</h3><p className="mt-0.5 text-xs text-muted-foreground">{t('backup:previewCount', { count: parsedImport.rows.length })}</p></div><Badge variant="secondary">{parsedImport.format === 'csv' ? t('backup:csvFormat') : t('backup:bitwardenFormat')}</Badge></div>
-              <p className="text-xs leading-relaxed text-muted-foreground">{sourceFileModifiedAt ? t('backup:importFileModifiedAt', { date: new Intl.DateTimeFormat(activeI18n.resolvedLanguage ?? 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(sourceFileModifiedAt)) }) : t('backup:importFileTimeUnknown')}</p>
-              <p className="text-xs leading-relaxed text-muted-foreground">{t('backup:passwordsMasked')} {t('backup:sourceFileReminder')}</p>
-              <Button variant="outline" type="button" disabled={isCheckingImport || parsedImport.rows.length === 0} onClick={() => void buildPreview()}>{isCheckingImport ? t('backup:checkingDuplicates') : t('backup:checkDuplicates')}</Button>
-              {importPreview ? (
-                <>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"><span>{t('backup:summaryNew', { count: importCounts.new })}</span><span>{t('backup:summarySame', { count: importPreview.filter((row) => row.kind === 'same').length })}</span><span>{t('backup:summaryChanged', { count: importCounts.changed })}</span><span>{t('backup:summarySkipped', { count: importCounts.skipped })}</span></div>
-                  <div className="flex flex-col gap-2">
-                    {importPreview.map(({ entry, kind, matchedName }) => (
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted px-3 py-2" key={entry.sourceIndex}>
-                        <div className="min-w-0 flex-1"><strong className="block truncate text-sm font-medium">{entry.name || entry.url || t('backup:unnamedEntry', { name: entry.username || t('backup:noWebsite') })}</strong><span className="block truncate text-xs text-muted-foreground">{entry.url || t('backup:noWebsite')} · {entry.username || t('backup:noUsername')}</span><small className="block text-xs text-muted-foreground">{t('backup:maskedPassword')}</small></div>
-                        <div className="flex items-center gap-2">
-                          {kind === 'same' ? <Badge variant="secondary">{t('backup:exactDuplicate')}</Badge> : null}
-                          {kind === 'new' ? <Badge>{t('backup:newEntry')}</Badge> : null}
-                          {kind === 'changed' ? <label className="flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground">{t('backup:passwordDiffers', { name: matchedName ?? '' })}</span><select className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={choices[entry.sourceIndex] ?? 'skip'} onChange={(event) => setChoices((current) => ({ ...current, [entry.sourceIndex]: event.target.value as ImportChoice }))}><option value="skip">{t('backup:skip')}</option><option value="update">{t('backup:updateExisting')}</option><option value="keep-both">{t('backup:keepBoth')}</option></select></label> : null}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              ) : null}
-              <p className="text-xs leading-relaxed text-muted-foreground" role="status">{t('backup:importWriteUnavailable')}</p>
-              <Button type="button" disabled>{t('backup:applyImport')}</Button>
-            </div>
-          ) : null}
-          </CardContent>
-        </Card>
 
       <Card aria-labelledby="settings-autolock-title">
         <CardHeader>
