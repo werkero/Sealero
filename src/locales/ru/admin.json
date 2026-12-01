@@ -52,7 +52,13 @@
     "sourceDefault": "Встроенное значение по умолчанию",
     "invalidValue": "Недопустимое значение для {{key}}.",
     "smtpConfigured": "Настроено",
-    "smtpNotConfigured": "Не настроено"
+    "smtpNotConfigured": "Не настроено",
+    "smtpServer": "Сервер",
+    "smtpAuth": "Аутентификация",
+    "smtpSender": "Отправитель",
+    "generalBasic": "Основные",
+    "generalRegistration": "Регистрация и проверка",
+    "generalMinVersions": "Минимальные версии приложения"
   },
   "fields": {
     "server_name": "Имя сервера",

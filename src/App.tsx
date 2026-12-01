@@ -227,7 +227,8 @@ function SettingsSidebarNav({ user, onNavigate, onSearchOpen, activeItem }: {
   activeItem?: string
 }) {
   const { t } = useTranslation(['common', 'vault', 'settings', 'backup'])
-  const [activeSection, setActiveSection] = useState(activeItem ?? 'settings-account-title')
+  /** The active item follows the page (activeItem) and falls back to the account section on the Settings page itself. Deriving it (instead of useState) matters because this sidebar stays mounted while the user moves between the settings sub-pages, so an initial value would go stale. */
+  const activeId = activeItem ?? 'settings-account-title'
   const sections = [
     { id: 'settings-account-title', icon: User, label: t('settings:accountTitle') },
     { id: 'devices', icon: Smartphone, label: t('settings:devicesTitle'), path: `/users/${user.id}/devices` },
@@ -239,7 +240,6 @@ function SettingsSidebarNav({ user, onNavigate, onSearchOpen, activeItem }: {
       onNavigate(section.path)
       return
     }
-    setActiveSection(section.id)
     document.getElementById(section.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
   return (
@@ -265,7 +265,7 @@ function SettingsSidebarNav({ user, onNavigate, onSearchOpen, activeItem }: {
             const Icon = section.icon
             return (
               <SidebarMenuItem key={section.id}>
-                <SidebarMenuButton isActive={activeSection === section.id} tooltip={section.label} onClick={() => onSectionClick(section)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
+                <SidebarMenuButton isActive={activeId === section.id} tooltip={section.label} onClick={() => onSectionClick(section)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <Icon />
                   <span>{section.label}</span>
                 </SidebarMenuButton>

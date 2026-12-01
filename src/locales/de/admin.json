@@ -52,7 +52,13 @@
     "sourceDefault": "Eingebauter Standardwert",
     "invalidValue": "Der Wert für {{key}} ist ungültig.",
     "smtpConfigured": "Konfiguriert",
-    "smtpNotConfigured": "Nicht konfiguriert"
+    "smtpNotConfigured": "Nicht konfiguriert",
+    "smtpServer": "Server",
+    "smtpAuth": "Authentifizierung",
+    "smtpSender": "Absender",
+    "generalBasic": "Basis",
+    "generalRegistration": "Registrierung und Verifizierung",
+    "generalMinVersions": "Mindest-App-Versionen"
   },
   "fields": {
     "server_name": "Servername",

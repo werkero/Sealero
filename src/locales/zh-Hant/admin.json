@@ -52,7 +52,13 @@
     "sourceDefault": "內建預設值",
     "invalidValue": "{{key}} 的值無效。",
     "smtpConfigured": "已設定",
-    "smtpNotConfigured": "未設定"
+    "smtpNotConfigured": "未設定",
+    "smtpServer": "伺服器",
+    "smtpAuth": "認證",
+    "smtpSender": "寄件人",
+    "generalBasic": "基本",
+    "generalRegistration": "註冊與驗證",
+    "generalMinVersions": "最低應用版本"
   },
   "fields": {
     "server_name": "伺服器名稱",

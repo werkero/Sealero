@@ -52,7 +52,13 @@
     "sourceDefault": "内置默认值",
     "invalidValue": "{{key}} 的值无效。",
     "smtpConfigured": "已配置",
-    "smtpNotConfigured": "未配置"
+    "smtpNotConfigured": "未配置",
+    "smtpServer": "服务器",
+    "smtpAuth": "认证",
+    "smtpSender": "发件人",
+    "generalBasic": "基本",
+    "generalRegistration": "注册与验证",
+    "generalMinVersions": "最低应用版本"
   },
   "fields": {
     "server_name": "服务器名称",
