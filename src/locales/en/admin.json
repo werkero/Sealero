@@ -23,12 +23,6 @@
     "utcDay": "Server day · UTC",
     "allDevices": "Registered devices",
     "livePool": "Live connection pool",
-    "cleanupTitle": "Tombstone cleanup",
-    "lastCleanup": "Last cleanup",
-    "cleanupStatus": "Last result",
-    "cleanupNever": "No cleanup has run yet",
-    "cleanupSuccess": "Succeeded",
-    "cleanupFailed": "Failed",
     "trendTitle": "User trend · last 14 days",
     "trendNewUsers": "New users",
     "trendActiveUsers": "Active users"

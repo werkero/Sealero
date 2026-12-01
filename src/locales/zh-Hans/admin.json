@@ -23,12 +23,6 @@
     "utcDay": "服务器日期 · UTC",
     "allDevices": "已登记设备",
     "livePool": "实时连接池",
-    "cleanupTitle": "墓碑清理",
-    "lastCleanup": "上次清理",
-    "cleanupStatus": "上次结果",
-    "cleanupNever": "尚未运行过清理",
-    "cleanupSuccess": "成功",
-    "cleanupFailed": "失败",
     "trendTitle": "用户趋势 · 最近 14 天",
     "trendNewUsers": "新增用户",
     "trendActiveUsers": "活跃用户"

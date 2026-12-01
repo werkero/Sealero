@@ -615,36 +615,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
           </CardContent>
         </Card>
 
-        <Card className="mt-4">
-          <CardHeader>
-            <CardTitle id="admin-cleanup-title">{t('overview.cleanupTitle')}</CardTitle>
-            <CardAction><span className="mt-1 size-2 shrink-0 rounded-full bg-amber-500" aria-hidden="true" /></CardAction>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-3 max-[430px]:grid-cols-1">
-              <div className="flex items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2.5"><span className="text-xs text-muted-foreground">{t('overview.lastCleanup')}</span><strong className="text-xs font-medium text-muted-foreground">{overview === null ? '—' : formatDateTime(overview.tombstone_cleanup.last_cleanup_at)}</strong></div>
-              <div className="flex items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2.5"><span className="text-xs text-muted-foreground">{t('overview.cleanupStatus')}</span><strong className="text-xs font-medium text-muted-foreground">{overview === null ? '—' : overview.tombstone_cleanup.last_cleanup_status === 'success' ? t('overview.cleanupSuccess') : overview.tombstone_cleanup.last_cleanup_status === 'failed' ? t('overview.cleanupFailed') : t('overview.cleanupNever')}</strong></div>
-            </div>
-          </CardContent>
-        </Card>
 
-        <Card className="mt-4">
-          <CardHeader>
-            <CardDescription className="text-xs font-bold uppercase tracking-widest">{t('dump.eyebrow')}</CardDescription>
-            <CardTitle id="admin-dump-title">{t('dump.title')}</CardTitle>
-            <CardAction><Database className="size-5 text-muted-foreground" aria-hidden="true" /></CardAction>
-          </CardHeader>
-          <CardContent>
-            <form className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 max-[430px]:grid-cols-1" onSubmit={(event) => void downloadDump(event)}>
-              <div className="grid gap-1.5">
-                <Label htmlFor="admin-dump-password">{t('dump.passwordLabel')}</Label>
-                <Input id="admin-dump-password" type="password" autoComplete="current-password" value={dumpPassword} onChange={(event) => setDumpPassword(event.target.value)} disabled={dumpBusy} placeholder={t('dump.passwordLabel')} />
-              </div>
-              <Button type="submit" disabled={dumpBusy || dumpPassword === ''} variant={dumpBusy || dumpPassword === '' ? 'outline' : 'default'} className="max-[430px]:w-full">{dumpBusy ? t('dump.downloading') : t('dump.download')}</Button>
-            </form>
-            {dumpMessage ? <p className="mt-2 text-xs leading-relaxed text-muted-foreground" role="status">{dumpMessage}</p> : <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{t('dump.loginPasswordNote')}</p>}
-          </CardContent>
-        </Card>
       </>
     )
   }
@@ -722,6 +693,23 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
         <CardContent className="flex flex-wrap items-center justify-between gap-4">
           <CardTitle id="admin-smtp-title">{t('settings.smtpPasswordStatus')}</CardTitle>
           <strong className="text-xs font-medium">{settingsResponse === null ? '—' : settingsResponse.smtp_pass_configured ? t('settings.smtpConfigured') : t('settings.smtpNotConfigured')}</strong>
+        </CardContent>
+      </Card>
+      <Card className="mt-4">
+        <CardHeader>
+          <CardDescription className="text-xs font-bold uppercase tracking-widest">{t('dump.eyebrow')}</CardDescription>
+          <CardTitle id="admin-dump-title">{t('dump.title')}</CardTitle>
+          <CardAction><Database className="size-5 text-muted-foreground" aria-hidden="true" /></CardAction>
+        </CardHeader>
+        <CardContent>
+          <form className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 max-[430px]:grid-cols-1" onSubmit={(event) => void downloadDump(event)}>
+            <div className="grid gap-1.5">
+              <Label htmlFor="admin-dump-password">{t('dump.passwordLabel')}</Label>
+              <Input id="admin-dump-password" type="password" autoComplete="current-password" value={dumpPassword} onChange={(event) => setDumpPassword(event.target.value)} disabled={dumpBusy} placeholder={t('dump.passwordLabel')} />
+            </div>
+            <Button type="submit" disabled={dumpBusy || dumpPassword === ''} variant={dumpBusy || dumpPassword === '' ? 'outline' : 'default'} className="max-[430px]:w-full">{dumpBusy ? t('dump.downloading') : t('dump.download')}</Button>
+          </form>
+          {dumpMessage ? <p className="mt-2 text-xs leading-relaxed text-muted-foreground" role="status">{dumpMessage}</p> : <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{t('dump.loginPasswordNote')}</p>}
         </CardContent>
       </Card>
     </>

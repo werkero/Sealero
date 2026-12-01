@@ -23,12 +23,6 @@
     "utcDay": "День сервера · UTC",
     "allDevices": "Зарегистрированные устройства",
     "livePool": "Текущий пул подключений",
-    "cleanupTitle": "Очистка tombstone",
-    "lastCleanup": "Последняя очистка",
-    "cleanupStatus": "Последний результат",
-    "cleanupNever": "Очистка ещё не выполнялась",
-    "cleanupSuccess": "Успешно",
-    "cleanupFailed": "Не удалось",
     "trendTitle": "Тенденция пользователей · последние 14 дней",
     "trendNewUsers": "Новые пользователи",
     "trendActiveUsers": "Активные пользователи"

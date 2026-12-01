@@ -23,12 +23,6 @@
     "utcDay": "Jour du serveur · UTC",
     "allDevices": "Appareils enregistrés",
     "livePool": "Pool de connexions en temps réel",
-    "cleanupTitle": "Nettoyage des tombstones",
-    "lastCleanup": "Dernier nettoyage",
-    "cleanupStatus": "Dernier résultat",
-    "cleanupNever": "Aucun nettoyage effectué pour l’instant",
-    "cleanupSuccess": "Réussi",
-    "cleanupFailed": "Échoué",
     "trendTitle": "Tendance des utilisateurs · 14 derniers jours",
     "trendNewUsers": "Nouveaux utilisateurs",
     "trendActiveUsers": "Utilisateurs actifs"
