@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Activity, ChevronLeft, ChevronRight, Database, Eye, LayoutGrid, MoreVertical, Pencil, Plus, ScrollText, Settings, Shield, Smartphone, Trash2, UserPlus, Users as UsersIcon } from 'lucide-react'
+import { Activity, ChevronLeft, ChevronRight, Database, Eye, LayoutGrid, MoreVertical, Pencil, Plus, ScrollText, Search, Settings, Shield, SlidersHorizontal, Smartphone, Trash2, UserPlus, Users as UsersIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { BackendShell } from '../App'
@@ -13,6 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { SidebarGroup, SidebarGroupContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '../components/ui/sidebar'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
+import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { UserAvatar } from '../components/UserAvatar'
@@ -26,6 +27,7 @@ import {
   ADMIN_SETTING_FIELDS,
   sanitizeAuditMetadata,
   type AdminAuditResponse,
+  type AdminAuditRow,
   type AdminOverviewResponse,
   type AdminPermission,
   type AdminRole,
@@ -59,6 +61,17 @@ function formatDateTime(value: string | null): string {
   if (value === null) return '—'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+}
+
+/** Short form of a UUID for table cells; the full value stays in the title tooltip. */
+function shortId(value: string | null): string {
+  if (value === null) return '—'
+  return value.length > 8 ? `${value.slice(0, 8)}…` : value
+}
+
+/** Destructive tone for actions that remove access; everything else is neutral. */
+function auditActionTone(action: string): 'secondary' | 'destructive' {
+  return action === 'user_delete' || action === 'device_revoke' ? 'destructive' : 'secondary'
 }
 
 /** Maps a failed admin request to display copy; the server code is kept so the cause stays visible. */
@@ -475,11 +488,16 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
 
   const [auditFilters, setAuditFilters] = useState({ actor: '', target: '', action: '', from: '', to: '' })
   const [auditDraft, setAuditDraft] = useState(auditFilters)
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
   const [auditPage, setAuditPage] = useState<AdminAuditResponse | null>(null)
   const [auditError, setAuditError] = useState('')
   const [auditLoading, setAuditLoading] = useState(true)
   const [auditCursorStack, setAuditCursorStack] = useState<(string | null)[]>([null])
   const auditLoadedRef = useRef(false)
+  /** Actor user id → display name (or email); falls back to the short id when unknown. */
+  const [auditUserNames, setAuditUserNames] = useState<ReadonlyMap<string, string>>(new Map())
+  /** Row whose full record is shown in the metadata dialog; null when closed. */
+  const [auditDetailRow, setAuditDetailRow] = useState<AdminAuditRow | null>(null)
 
   const loadAudit = useCallback(async (cursor: string | null, filters: typeof auditFilters, signal?: AbortSignal) => {
     setAuditLoading(true)
@@ -519,14 +537,32 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
         setAuditLoading(false)
       },
     )
+    // Best-effort: resolve actor ids to names. A failure here never blocks the log.
+    void adminClient.listUsers({ cursor: null, limit: 100 }, controller.signal).then(
+      (page) => {
+        if (!active) return
+        setAuditUserNames(new Map(page.users.map((user) => [user.id, user.display_name?.trim() || user.email])))
+      },
+      () => { /* keep the short-id fallback */ },
+    )
     return () => { active = false; controller.abort() }
   }, [section, adminClient, t])
 
   const applyAuditFilters = useCallback(() => {
     setAuditFilters(auditDraft)
     setAuditCursorStack([null])
+    setMoreFiltersOpen(false)
     void loadAudit(null, auditDraft)
   }, [auditDraft, loadAudit])
+
+  const clearAuditFilters = useCallback(() => {
+    const empty = { actor: '', target: '', action: '', from: '', to: '' }
+    setAuditDraft(empty)
+    setAuditFilters(empty)
+    setAuditCursorStack([null])
+    setMoreFiltersOpen(false)
+    void loadAudit(null, empty)
+  }, [loadAudit])
 
   const auditNextPage = useCallback(() => {
     if (!auditPage?.has_more || !auditPage.next_cursor) return
@@ -691,37 +727,86 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     </>
   )
 
-  const renderAudit = () => (
+  /** Unknown actions fall back to the raw key: defaultValue does not survive parseMissingKeyHandler (it renders missing keys as ''), so check the result instead. */
+  const auditActionLabel = (action: string) => {
+    const translated = t(`audit.actions.${action}`)
+    return translated === '' ? action : translated
+  }
+
+  const auditActorName = (actorUserId: string | null): string => {
+    if (actorUserId === null) return '—'
+    return auditUserNames.get(actorUserId) ?? shortId(actorUserId)
+  }
+
+  /** Renders the target cell by what the action actually affected: a user short ID, a role name, the changed setting keys, or the database. Falls back to the action for rows written before target_type was set. */
+  const renderAuditTarget = (row: AdminAuditRow) => {
+    if (row.target_user_id !== null) {
+      return <span title={row.target_user_id} className="font-mono text-xs text-muted-foreground">{shortId(row.target_user_id)}</span>
+    }
+    const meta = sanitizeAuditMetadata(row.action, row.metadata)
+    if ((row.target_type === 'role' || row.action === 'role_create' || row.action === 'role_update' || row.action === 'role_delete') && typeof meta.role_name === 'string') {
+      return <Badge variant="secondary">{meta.role_name}</Badge>
+    }
+    if ((row.target_type === 'setting' || row.action === 'settings_update') && Array.isArray(meta.keys_changed) && meta.keys_changed.length > 0) {
+      return (
+        <div className="flex flex-wrap gap-1.5">
+          {meta.keys_changed.map((key) => (
+            <Badge key={key} variant="outline" className="font-mono font-normal">{key}</Badge>
+          ))}
+        </div>
+      )
+    }
+    if (row.target_type === 'database' || row.action === 'db_dump') {
+      return <Badge variant="secondary">{t('audit.targetDatabase')}</Badge>
+    }
+    return <span className="text-xs text-muted-foreground">—</span>
+  }
+
+  const renderAudit = () => {
+    const moreFiltersCount = [auditDraft.target, auditDraft.from, auditDraft.to].filter((value) => value !== '').length
+    return (
     <>
       {auditError ? <Alert variant="destructive"><AlertDescription>{auditError}</AlertDescription></Alert> : null}
 
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[220px] flex-1">
+          <Search size={16} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input type="text" value={auditDraft.actor} onChange={(event) => setAuditDraft((prev) => ({ ...prev, actor: event.target.value }))} placeholder={t('audit.actorSearchPlaceholder')} className="pl-8" />
+        </div>
+        <Select value={auditDraft.action === '' ? '__all__' : auditDraft.action} onValueChange={(value) => setAuditDraft((prev) => ({ ...prev, action: value === '__all__' ? '' : value }))}><SelectTrigger className="w-[180px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__all__">{t('audit.allActions')}</SelectItem>{ADMIN_AUDIT_ACTIONS.map((action) => <SelectItem key={action} value={action}>{auditActionLabel(action)}</SelectItem>)}</SelectContent></Select>
+        <Popover open={moreFiltersOpen} onOpenChange={setMoreFiltersOpen}>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="outline">
+              <SlidersHorizontal size={16} aria-hidden="true" />
+              {t('audit.moreFilters')}
+              {moreFiltersCount > 0 ? <Badge variant="secondary" className="ml-1">{moreFiltersCount}</Badge> : null}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-[320px] space-y-4">
+            <div className="grid gap-1.5">
+              <Label>{t('audit.targetFilter')}</Label>
+              <Input type="text" value={auditDraft.target} onChange={(event) => setAuditDraft((prev) => ({ ...prev, target: event.target.value }))} placeholder={t('audit.uuidPlaceholder')} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label>{t('audit.fromFilter')}</Label>
+              <Input type="datetime-local" value={auditDraft.from} onChange={(event) => setAuditDraft((prev) => ({ ...prev, from: event.target.value }))} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label>{t('audit.toFilter')}</Label>
+              <Input type="datetime-local" value={auditDraft.to} onChange={(event) => setAuditDraft((prev) => ({ ...prev, to: event.target.value }))} />
+            </div>
+          </PopoverContent>
+        </Popover>
+        <Button type="button" disabled={auditLoading} onClick={applyAuditFilters}>{t('audit.applyFilters')}</Button>
+        <Button type="button" disabled={auditLoading} onClick={clearAuditFilters} variant="ghost" size="icon" aria-label={t('audit.clearFilters')} className="text-destructive hover:text-destructive">
+          <Trash2 size={16} aria-hidden="true" />
+        </Button>
+      </div>
+
       <Card className="mt-4">
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-[repeat(5,minmax(100px,1fr))_auto] items-end gap-2.5 max-[1100px]:grid-cols-[repeat(3,minmax(120px,1fr))] max-[760px]:grid-cols-2 max-[430px]:grid-cols-1">
-          <div className="grid gap-1.5">
-            <Label>{t('audit.actorFilter')}</Label>
-            <Input type="text" value={auditDraft.actor} onChange={(event) => setAuditDraft((prev) => ({ ...prev, actor: event.target.value }))} placeholder={t('audit.uuidPlaceholder')} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label>{t('audit.targetFilter')}</Label>
-            <Input type="text" value={auditDraft.target} onChange={(event) => setAuditDraft((prev) => ({ ...prev, target: event.target.value }))} placeholder={t('audit.uuidPlaceholder')} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label>{t('audit.actionFilter')}</Label>
-            <Select value={auditDraft.action === '' ? '__all__' : auditDraft.action} onValueChange={(value) => setAuditDraft((prev) => ({ ...prev, action: value === '__all__' ? '' : value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="__all__">{t('audit.allActions')}</SelectItem>{ADMIN_AUDIT_ACTIONS.map((action) => <SelectItem key={action} value={action}>{action}</SelectItem>)}</SelectContent></Select>
-          </div>
-          <div className="grid gap-1.5">
-            <Label>{t('audit.fromFilter')}</Label>
-            <Input type="datetime-local" value={auditDraft.from} onChange={(event) => setAuditDraft((prev) => ({ ...prev, from: event.target.value }))} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label>{t('audit.toFilter')}</Label>
-            <Input type="datetime-local" value={auditDraft.to} onChange={(event) => setAuditDraft((prev) => ({ ...prev, to: event.target.value }))} />
-          </div>
-          <Button type="button" disabled={auditLoading} onClick={applyAuditFilters} variant="outline" className="max-[760px]:col-span-full max-[430px]:col-auto">{t('audit.applyFilters')}</Button>
-        </div>
           <div className="overflow-x-auto">
-            <Table>
+            <Table className="min-w-[720px]">
             <TableHeader><TableRow>
               <TableHead scope="col">{t('audit.time')}</TableHead>
               <TableHead scope="col">{t('audit.actor')}</TableHead>
@@ -735,10 +820,14 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
               ) : auditPage !== null && auditPage.items.length > 0 ? auditPage.items.map((row) => (
                 <TableRow key={row.id}>
                   <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatDateTime(row.created_at)}</TableCell>
-                  <TableCell className="whitespace-normal break-all px-2 py-3 text-xs text-muted-foreground">{row.actor_user_id ?? '—'}</TableCell>
-                  <TableCell className="whitespace-normal break-all px-2 py-3 text-xs text-muted-foreground">{row.target_user_id ?? '—'}</TableCell>
-                  <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{row.action}</TableCell>
-                  <TableCell className="whitespace-normal break-all px-2 py-3 text-xs text-muted-foreground">{JSON.stringify(sanitizeAuditMetadata(row.action, row.metadata))}</TableCell>
+                  <TableCell className="whitespace-nowrap px-2 py-3"><span title={row.actor_user_id ?? undefined} className="text-xs font-medium">{auditActorName(row.actor_user_id)}</span></TableCell>
+                  <TableCell className="px-2 py-3">{renderAuditTarget(row)}</TableCell>
+                  <TableCell className="whitespace-nowrap px-2 py-3"><Badge variant={auditActionTone(row.action)}>{auditActionLabel(row.action)}</Badge></TableCell>
+                  <TableCell className="px-2 py-3">
+                    <Button type="button" variant="ghost" size="icon" onClick={() => setAuditDetailRow(row)} aria-label={`${t('audit.viewDetails')} · ${auditActionLabel(row.action)}`} className="size-7">
+                      <Eye size={16} aria-hidden="true" />
+                    </Button>
+                  </TableCell>
                 </TableRow>
               )) : (
                 <TableRow><TableCell colSpan={5} className="h-[110px] whitespace-normal break-anywhere px-[11px] py-3 text-center text-[12px] text-muted-foreground">{t('audit.noRows')}</TableCell></TableRow>
@@ -747,18 +836,42 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
           </Table>
         </div>
           <div className="flex items-center justify-between gap-3 text-xs leading-relaxed text-muted-foreground max-[430px]:flex-col max-[430px]:items-start">
-            <span>{t('audit.metadataPolicy')}</span>
+            <span>{auditPage === null ? '—' : `${t('audit.totalCount', { count: auditPage.total_count })}`}</span>
             <div className="flex items-center gap-2">
             <Button type="button" disabled={auditCursorStack.length < 2 || auditLoading} onClick={auditPreviousPage} aria-label={t('audit.previousPage')} variant="outline" size="icon" className="size-7">‹</Button>
-            <span>{auditPage === null ? '—' : `${t('audit.totalCount', { count: auditPage.total_count })}`}</span>
             <Button type="button" disabled={!auditPage?.has_more || auditLoading} onClick={auditNextPage} aria-label={t('audit.nextPage')} variant="outline" size="icon" className="size-7"><ChevronRight size={16} aria-hidden="true" /></Button>
           </div>
           </div>
         </CardContent>
       </Card>
-      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{t('audit.sensitiveDataWarning')}</p>
+
+      <Dialog open={auditDetailRow !== null} onOpenChange={(nextOpen) => { if (!nextOpen) setAuditDetailRow(null) }}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{auditDetailRow === null ? '' : auditActionLabel(auditDetailRow.action)}</DialogTitle>
+          </DialogHeader>
+          {auditDetailRow === null ? null : (
+            <div className="space-y-4">
+              <InfoGrid fields={[
+                { label: t('audit.time'), value: formatDateTime(auditDetailRow.created_at) },
+                { label: t('audit.actor'), value: auditActorName(auditDetailRow.actor_user_id) },
+                { label: t('audit.target'), value: renderAuditTarget(auditDetailRow) },
+                { label: t('audit.ipAddress'), value: auditDetailRow.ip_address ?? '—' },
+              ]} />
+              <div className="grid gap-1.5">
+                <Label>{t('audit.metadataJson')}</Label>
+                <pre className="max-h-[300px] overflow-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap text-muted-foreground">{JSON.stringify(auditDetailRow.metadata, null, 2)}</pre>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setAuditDetailRow(null)}>{t('common:close')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
-  )
+    )
+  }
 
   const renderRoleEditor = () => {
     const role = editingRole
