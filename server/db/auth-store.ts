@@ -561,12 +561,12 @@ class SqlAuthTransaction implements AuthTransaction {
     await this.connection.query('DELETE FROM server_settings WHERE key = $1', [key]);
   }
 
-  async insertUser(email: string, passwordHash: string, emailVerifiedAt: Date | null): Promise<string | null> {
+  async insertUser(email: string, passwordHash: string, emailVerifiedAt: Date | null, displayName: string): Promise<string | null> {
     const row = await first<{ id: string }>(this.connection,
-      `INSERT INTO users (email, login_password_hash, email_verified_at)
-       VALUES ($1, $2, $3)
+      `INSERT INTO users (email, login_password_hash, email_verified_at, display_name)
+       VALUES ($1, $2, $3, $4)
        ON CONFLICT (email) DO NOTHING
-       RETURNING id`, [email, passwordHash, emailVerifiedAt]);
+       RETURNING id`, [email, passwordHash, emailVerifiedAt, displayName]);
     return row?.id ?? null;
   }
 

@@ -160,10 +160,13 @@
       "user": "Nutzer"
     },
     "roleSuperAdmin": "Super-Admin",
-    "applyFilters": "Filter anwenden",
+    "applyFilters": "Filtern",
+    "moreFilters": "Mehr Filter",
+    "clearFilters": "Zurücksetzen",
+    "totalCount": "Gesamt: {{count}} Benutzer",
     "columns": {
-      "email": "E-Mail",
-      "display_name": "Anzeigename",
+      "email": "Benutzer-E-Mail",
+      "display_name": "Benutzername",
       "created_at": "Registriert",
       "last_login_at": "Letzte Anmeldung",
       "email_verified_at": "E-Mail bestätigt",
@@ -171,7 +174,7 @@
       "is_super_admin": "Superadmin",
       "disabled_at": "Deaktiviert",
       "device_count": "Geräte",
-      "ciphertext_total_bytes": "Größe aktiver Chiffretexte"
+      "ciphertext_total_bytes": "Ciphertext-Größe"
     },
     "detailsTitle": "Nutzerdetails",
     "devicesTitle": "Geräte",

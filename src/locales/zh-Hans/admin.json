@@ -160,10 +160,13 @@
       "user": "普通用户"
     },
     "roleSuperAdmin": "超级管理员",
-    "applyFilters": "应用筛选",
+    "applyFilters": "筛选",
+    "moreFilters": "更多筛选",
+    "clearFilters": "清除",
+    "totalCount": "共 {{count}} 个用户",
     "columns": {
-      "email": "邮箱",
-      "display_name": "显示名称",
+      "email": "用户邮箱",
+      "display_name": "用户名",
       "created_at": "注册时间",
       "last_login_at": "最后登录",
       "email_verified_at": "邮箱已验证",
@@ -171,7 +174,7 @@
       "is_super_admin": "超级管理员",
       "disabled_at": "已停用",
       "device_count": "设备数",
-      "ciphertext_total_bytes": "活动密文总大小"
+      "ciphertext_total_bytes": "密文大小"
     },
     "detailsTitle": "用户详情",
     "devicesTitle": "设备",

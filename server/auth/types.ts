@@ -114,7 +114,7 @@ export interface AuthTransaction {
   listSettings(): Promise<readonly { readonly key: string; readonly value: string }[]>;
   setSetting(key: string, value: string): Promise<void>;
   deleteSetting(key: string): Promise<void>;
-  insertUser(email: string, passwordHash: string, emailVerifiedAt: Date | null): Promise<string | null>;
+  insertUser(email: string, passwordHash: string, emailVerifiedAt: Date | null, displayName: string): Promise<string | null>;
   findUserByEmailForUpdate(email: string): Promise<AuthUser | null>;
   findUserForUpdate(userId: string): Promise<AuthUser | null>;
   /** Locks the requested accounts in UUID order to keep multi-user mutations deadlock-safe. */

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { cn } from 'cn'
 import { Badge } from '../../components/ui/badge'
 
 /**
@@ -7,7 +8,7 @@ import { Badge } from '../../components/ui/badge'
  * Super-admin roles pass `all` instead and render a single "all permissions"
  * badge.
  */
-export function PermissionChips({ keys, all = false, max = 3 }: { keys: readonly string[]; all?: boolean; max?: number }) {
+export function PermissionChips({ keys, all = false, max = 3, className }: { keys: readonly string[]; all?: boolean; max?: number; className?: string }) {
   const { t } = useTranslation('admin')
   if (all) {
     return <Badge>{t('roles.allPermissions')}</Badge>
@@ -18,7 +19,7 @@ export function PermissionChips({ keys, all = false, max = 3 }: { keys: readonly
   const shown = keys.slice(0, max)
   const rest = keys.length - shown.length
   return (
-    <span className="flex flex-wrap items-center gap-1.5">
+    <span className={cn('flex flex-wrap items-center gap-1.5', className)}>
       {shown.map((key) => (
         <Badge key={key} variant="outline" className="font-mono font-normal">{key}</Badge>
       ))}

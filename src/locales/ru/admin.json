@@ -160,10 +160,13 @@
       "user": "Пользователь"
     },
     "roleSuperAdmin": "Суперадминистратор",
-    "applyFilters": "Применить фильтры",
+    "applyFilters": "Фильтр",
+    "moreFilters": "Ещё фильтры",
+    "clearFilters": "Очистить",
+    "totalCount": "Всего: {{count}} польз.",
     "columns": {
-      "email": "Почта",
-      "display_name": "Отображаемое имя",
+      "email": "Эл. почта пользователя",
+      "display_name": "Имя пользователя",
       "created_at": "Регистрация",
       "last_login_at": "Последний вход",
       "email_verified_at": "Почта подтверждена",
@@ -171,7 +174,7 @@
       "is_super_admin": "Суперадминистратор",
       "disabled_at": "Отключена",
       "device_count": "Устройства",
-      "ciphertext_total_bytes": "Размер активных шифротекстов"
+      "ciphertext_total_bytes": "Размер шифртекста"
     },
     "detailsTitle": "Сведения о пользователе",
     "devicesTitle": "Устройства",

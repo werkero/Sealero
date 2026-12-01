@@ -160,10 +160,13 @@
       "user": "一般使用者"
     },
     "roleSuperAdmin": "超級管理員",
-    "applyFilters": "套用篩選",
+    "applyFilters": "篩選",
+    "moreFilters": "更多篩選",
+    "clearFilters": "清除",
+    "totalCount": "共 {{count}} 位用戶",
     "columns": {
-      "email": "電子郵件",
-      "display_name": "顯示名稱",
+      "email": "用戶郵箱",
+      "display_name": "用戶名",
       "created_at": "註冊時間",
       "last_login_at": "最近登入",
       "email_verified_at": "電子郵件已驗證",
@@ -171,7 +174,7 @@
       "is_super_admin": "超級管理員",
       "disabled_at": "已停用",
       "device_count": "裝置數",
-      "ciphertext_total_bytes": "啟用項目密文總大小"
+      "ciphertext_total_bytes": "密文大小"
     },
     "detailsTitle": "使用者詳情",
     "devicesTitle": "裝置",

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronRight, Smartphone } from 'lucide-react'
+import { ChevronRight, Search, SlidersHorizontal, Smartphone, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { AdminApiError, type AdminClient } from '../client/admin'
@@ -11,6 +11,7 @@ import { UserAvatar } from '../components/UserAvatar'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
+import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import {
   ADMIN_USER_FILTER_OPTIONS,
@@ -74,6 +75,7 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
   const [listError, setListError] = useState('')
   const [listLoading, setListLoading] = useState(true)
   const [cursorStack, setCursorStack] = useState<(string | null)[]>([null])
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState<AdminUserDetailResponse | null>(null)
@@ -124,8 +126,19 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
     setCursorStack([null])
     setSelectedId(null)
     setDetail(null)
+    setMoreFiltersOpen(false)
     void loadList(null, draftFilters)
   }, [draftFilters, loadList])
+
+  const clearFilters = useCallback(() => {
+    setDraftFilters(DEFAULT_FILTERS)
+    setAppliedFilters(DEFAULT_FILTERS)
+    setCursorStack([null])
+    setSelectedId(null)
+    setDetail(null)
+    setMoreFiltersOpen(false)
+    void loadList(null, DEFAULT_FILTERS)
+  }, [loadList])
 
   const nextPage = useCallback(() => {
     if (!list?.has_more || !list.next_cursor) return
@@ -266,8 +279,14 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
   }, [])
 
   useEffect(() => {
-    onDetailBack(selectedId !== null ? backToList : null)
+    // NOTE: wrap in an updater that RETURNS backToList. Passing backToList
+    // directly would make React invoke it as a state updater (and bounce
+    // straight back to the list), because a function passed to a setter is
+    // treated as (prev) => next, not as the new value.
+    onDetailBack(selectedId !== null ? () => backToList : null)
   }, [selectedId, backToList, onDetailBack])
+
+  const moreFiltersCount = (draftFilters.verified !== 'all' ? 1 : 0) + (draftFilters.role !== 'all' ? 1 : 0)
 
   if (selectedId !== null) {
     return (
@@ -434,91 +453,102 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
     <>
       {listError ? <Alert variant="destructive"><AlertDescription>{listError}</AlertDescription></Alert> : null}
 
-      <Card className="mt-4">
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-[minmax(170px,1.5fr)_repeat(3,minmax(105px,1fr))_auto] items-end gap-2.5 max-[760px]:grid-cols-2 max-[430px]:grid-cols-1" aria-label={t('users.filtersLabel')}>
-            <div className="grid gap-1.5 max-[760px]:col-span-full max-[430px]:col-auto">
-              <Label>{t('users.searchLabel')}</Label>
-              <Input type="search" value={draftFilters.search} onChange={(event) => setDraftFilters((prev) => ({ ...prev, search: event.target.value }))} placeholder={t('users.searchPlaceholder')} />
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[220px] flex-1">
+          <Search size={16} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input type="search" value={draftFilters.search} onChange={(event) => setDraftFilters((prev) => ({ ...prev, search: event.target.value }))} placeholder={t('users.searchPlaceholder')} className="pl-8" />
+        </div>
+        <Select value={draftFilters.status} onValueChange={(value) => setDraftFilters((prev) => ({ ...prev, status: value as UserFilters['status'] }))}>
+          <SelectTrigger className="w-[180px]"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {ADMIN_USER_FILTER_OPTIONS.status.map((value) => (
+              <SelectItem key={value} value={value}>{t(`users.status.${value}`)}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Popover open={moreFiltersOpen} onOpenChange={setMoreFiltersOpen}>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="outline">
+              <SlidersHorizontal size={16} aria-hidden="true" />
+              {t('users.moreFilters')}
+              {moreFiltersCount > 0 ? <Badge variant="secondary" className="ml-1">{moreFiltersCount}</Badge> : null}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-[320px] space-y-4">
+            <div className="grid gap-1.5">
+              <Label>{t('users.verifiedLabel')}</Label>
+              <Select value={draftFilters.verified} onValueChange={(value) => setDraftFilters((prev) => ({ ...prev, verified: value as UserFilters['verified'] }))}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {ADMIN_USER_FILTER_OPTIONS.verified.map((value) => (
+                    <SelectItem key={value} value={value}>{t(`users.verified.${value}`)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="grid gap-1.5">
-              <Label>{t('users.statusLabel')}</Label>
-              <Select value={draftFilters.status} onValueChange={(value) => setDraftFilters((prev) => ({ ...prev, status: value as UserFilters['status'] }))}>
+              <Label>{t('users.roleLabel')}</Label>
+              <Select value={draftFilters.role} onValueChange={(value) => setDraftFilters((prev) => ({ ...prev, role: value as UserFilters['role'] }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {ADMIN_USER_FILTER_OPTIONS.status.map((value) => (
-                  <SelectItem key={value} value={value}>{t(`users.status.${value}`)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-1.5">
-            <Label>{t('users.verifiedLabel')}</Label>
-            <Select value={draftFilters.verified} onValueChange={(value) => setDraftFilters((prev) => ({ ...prev, verified: value as UserFilters['verified'] }))}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {ADMIN_USER_FILTER_OPTIONS.verified.map((value) => (
-                  <SelectItem key={value} value={value}>{t(`users.verified.${value}`)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-1.5">
-            <Label>{t('users.roleLabel')}</Label>
-            <Select value={draftFilters.role} onValueChange={(value) => setDraftFilters((prev) => ({ ...prev, role: value as UserFilters['role'] }))}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {ADMIN_USER_FILTER_OPTIONS.role.map((value) => (
-                  <SelectItem key={value} value={value}>{t(`users.roles.${value}`)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <Button type="button" disabled={listLoading} onClick={applyFilters} variant="outline" className="max-[760px]:col-span-full max-[430px]:col-auto">{t('users.applyFilters')}</Button>
-          </div>
+                <SelectContent>
+                  {ADMIN_USER_FILTER_OPTIONS.role.map((value) => (
+                    <SelectItem key={value} value={value}>{t(`users.roles.${value}`)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </PopoverContent>
+        </Popover>
+        <Button type="button" disabled={listLoading} onClick={applyFilters}>{t('users.applyFilters')}</Button>
+        <Button type="button" disabled={listLoading} onClick={clearFilters} variant="ghost" size="icon" aria-label={t('users.clearFilters')} className="text-destructive hover:text-destructive">
+          <Trash2 size={16} aria-hidden="true" />
+        </Button>
+      </div>
 
-          <div className="min-w-0 overflow-x-auto">
-            <Table className="w-full">
+      <Card className="mt-4">
+        <CardContent className="space-y-4">
+          <div className="overflow-x-auto">
+            <Table className="min-w-[880px]">
               <TableHeader>
                 <TableRow>
-                  <TableHead scope="col">{t('users.columns.email')}</TableHead>
-                  <TableHead scope="col">{t('users.roleLabel')}</TableHead>
-                  <TableHead scope="col">{t('users.columns.created_at')}</TableHead>
-                  <TableHead scope="col">{t('users.columns.last_login_at')}</TableHead>
-                  <TableHead scope="col">{t('users.columns.device_count')}</TableHead>
-                  <TableHead scope="col">{t('users.columns.ciphertext_total_bytes')}</TableHead>
+                  <TableHead scope="col" className="text-center" />
+                  <TableHead scope="col" className="text-center">{t('users.columns.display_name')}</TableHead>
+                  <TableHead scope="col" className="text-center">{t('users.columns.email')}</TableHead>
+                  <TableHead scope="col" className="text-center">{t('users.roleLabel')}</TableHead>
+                  <TableHead scope="col" className="text-center">{t('users.columns.created_at')}</TableHead>
+                  <TableHead scope="col" className="text-center">{t('users.columns.last_login_at')}</TableHead>
+                  <TableHead scope="col" className="text-center">{t('users.columns.device_count')}</TableHead>
+                  <TableHead scope="col" className="text-center">{t('users.columns.ciphertext_total_bytes')}</TableHead>
                 </TableRow>
               </TableHeader>
             <TableBody>
               {listLoading && list === null ? (
-                <TableRow><TableCell colSpan={6} className="h-[92px] text-center text-xs text-muted-foreground">{t('loading')}</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} className="h-[92px] text-center text-xs text-muted-foreground">{t('loading')}</TableCell></TableRow>
               ) : list !== null && list.users.length > 0 ? list.users.map((user) => (
                 <TableRow key={user.id} onClick={() => void selectUser(user.id)} className="cursor-pointer hover:bg-muted/50">
-                  <TableCell className="px-2 py-3">
-                    <span className="flex items-center gap-3">
-                      <UserAvatar displayName={user.display_name} avatarUrl={user.avatar_url} email={user.email} className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground" />
-                      <span className="min-w-0">
-                        <button type="button" onClick={(event) => { event.stopPropagation(); void selectUser(user.id) }} className="block cursor-pointer truncate border-0 bg-transparent p-0 text-left text-sm font-medium text-foreground hover:text-primary">{user.display_name ?? user.email}</button>
-                        <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
-                      </span>
-                    </span>
+                  <TableCell className="px-2 py-3 text-center">
+                    <UserAvatar displayName={user.display_name} avatarUrl={user.avatar_url} email={user.email} className="mx-auto flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground" />
                   </TableCell>
-                  <TableCell className="px-2 py-3"><UserBadges user={user} /></TableCell>
-                  <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatDate(user.created_at)}</TableCell>
-                  <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatDate(user.last_login_at)}</TableCell>
-                  <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{user.device_count}</TableCell>
-                  <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatBytes(user.ciphertext_total_bytes)}</TableCell>
+                  <TableCell className="px-2 py-3 text-center">
+                    <button type="button" onClick={(event) => { event.stopPropagation(); void selectUser(user.id) }} className="block w-full cursor-pointer truncate border-0 bg-transparent p-0 text-center text-sm font-medium text-foreground hover:text-primary">{user.display_name ?? user.email}</button>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap px-2 py-3 text-center text-xs text-muted-foreground">{user.email}</TableCell>
+                  <TableCell className="px-2 py-3 text-center"><UserBadges user={user} className="justify-center" /></TableCell>
+                  <TableCell className="whitespace-nowrap px-2 py-3 text-center text-xs text-muted-foreground">{formatDate(user.created_at)}</TableCell>
+                  <TableCell className="whitespace-nowrap px-2 py-3 text-center text-xs text-muted-foreground">{formatDate(user.last_login_at)}</TableCell>
+                  <TableCell className="whitespace-nowrap px-2 py-3 text-center text-xs text-muted-foreground">{user.device_count}</TableCell>
+                  <TableCell className="whitespace-nowrap px-2 py-3 text-center text-xs text-muted-foreground">{formatBytes(user.ciphertext_total_bytes)}</TableCell>
                 </TableRow>
               )) : (
-                <TableRow><TableCell colSpan={6} className="h-[92px] text-center text-xs text-muted-foreground">{t('users.noUsers')}</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} className="h-[92px] text-center text-xs text-muted-foreground">{t('users.noUsers')}</TableCell></TableRow>
               )}
             </TableBody>
           </Table>
         </div>
-          <div className="flex items-center justify-end gap-3 text-xs leading-relaxed text-muted-foreground">
+          <div className="flex items-center justify-between gap-3 text-xs leading-relaxed text-muted-foreground max-[430px]:flex-col max-[430px]:items-start">
+            <span>{list === null ? '—' : `${t('users.totalCount', { count: list.total_count })}`}</span>
             <div className="flex items-center gap-2">
               <Button type="button" disabled={cursorStack.length < 2 || listLoading} onClick={previousPage} aria-label={t('audit.previousPage')} variant="outline" size="icon" className="size-7">‹</Button>
-              <span>{list === null ? '—' : `${list.total_count}`}</span>
               <Button type="button" disabled={!list?.has_more || listLoading} onClick={nextPage} aria-label={t('audit.nextPage')} variant="outline" size="icon" className="size-7"><ChevronRight size={16} aria-hidden="true" /></Button>
             </div>
           </div>

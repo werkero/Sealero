@@ -141,6 +141,13 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+// Registration has no nickname field: the display name defaults to the part
+// of the email before '@', truncated to the 64-character display_name limit.
+function defaultDisplayName(email: string): string {
+  const localPart = email.split('@')[0] ?? '';
+  return localPart.slice(0, 64);
+}
+
 function validEmail(email: string): boolean {
   return email.length <= 255 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
@@ -355,7 +362,7 @@ export class AuthService {
         emailVerificationRequired = databaseBoolean(await transaction.getSetting('require_email_verification'), true, true);
         if (!allowRegistration) return;
         const requireVerification = emailVerificationRequired;
-        const userId = await transaction.insertUser(email, passwordHash, requireVerification ? null : now);
+        const userId = await transaction.insertUser(email, passwordHash, requireVerification ? null : now, defaultDisplayName(email));
         if (userId) {
           // Roles are granted whether or not email verification is required:
           // the first user is the admin even on deployments with verification

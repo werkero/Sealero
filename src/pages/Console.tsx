@@ -896,7 +896,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
   }
 
   /** Renders the target cell by what the action actually affected: a user short ID, a role name, the changed setting keys, or the database. Falls back to the action for rows written before target_type was set. */
-  const renderAuditTarget = (row: AdminAuditRow) => {
+  const renderAuditTarget = (row: AdminAuditRow, center = false) => {
     if (row.target_user_id !== null) {
       return <span title={row.target_user_id} className="font-mono text-xs text-muted-foreground">{shortId(row.target_user_id)}</span>
     }
@@ -906,7 +906,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     }
     if ((row.target_type === 'setting' || row.action === 'settings_update') && Array.isArray(meta.keys_changed) && meta.keys_changed.length > 0) {
       return (
-        <div className="flex flex-wrap gap-1.5">
+        <div className={center ? 'flex flex-wrap justify-center gap-1.5' : 'flex flex-wrap gap-1.5'}>
           {meta.keys_changed.map((key) => (
             <Badge key={key} variant="outline" className="font-mono font-normal">{key}</Badge>
           ))}
@@ -965,22 +965,22 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
           <div className="overflow-x-auto">
             <Table className="min-w-[720px]">
             <TableHeader><TableRow>
-              <TableHead scope="col">{t('audit.time')}</TableHead>
-              <TableHead scope="col">{t('audit.actor')}</TableHead>
-              <TableHead scope="col">{t('audit.target')}</TableHead>
-              <TableHead scope="col">{t('audit.action')}</TableHead>
-              <TableHead scope="col">{t('audit.metadata')}</TableHead>
+              <TableHead scope="col" className="text-center">{t('audit.time')}</TableHead>
+              <TableHead scope="col" className="text-center">{t('audit.actor')}</TableHead>
+              <TableHead scope="col" className="text-center">{t('audit.target')}</TableHead>
+              <TableHead scope="col" className="text-center">{t('audit.action')}</TableHead>
+              <TableHead scope="col" className="text-center">{t('audit.metadata')}</TableHead>
             </TableRow></TableHeader>
             <TableBody>
               {auditLoading && auditPage === null ? (
                 <TableRow><TableCell colSpan={5} className="h-[110px] whitespace-normal break-anywhere px-[11px] py-3 text-center text-[12px] text-muted-foreground">{t('loading')}</TableCell></TableRow>
               ) : auditPage !== null && auditPage.items.length > 0 ? auditPage.items.map((row) => (
                 <TableRow key={row.id}>
-                  <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">{formatDateTime(row.created_at)}</TableCell>
-                  <TableCell className="whitespace-nowrap px-2 py-3"><span title={row.actor_user_id ?? undefined} className="text-xs font-medium">{auditActorName(row.actor_user_id)}</span></TableCell>
-                  <TableCell className="px-2 py-3">{renderAuditTarget(row)}</TableCell>
-                  <TableCell className="whitespace-nowrap px-2 py-3"><Badge variant={auditActionTone(row.action)}>{auditActionLabel(row.action)}</Badge></TableCell>
-                  <TableCell className="px-2 py-3">
+                  <TableCell className="whitespace-nowrap px-2 py-3 text-center text-xs text-muted-foreground">{formatDateTime(row.created_at)}</TableCell>
+                  <TableCell className="whitespace-nowrap px-2 py-3 text-center"><span title={row.actor_user_id ?? undefined} className="text-xs font-medium">{auditActorName(row.actor_user_id)}</span></TableCell>
+                  <TableCell className="px-2 py-3 text-center">{renderAuditTarget(row, true)}</TableCell>
+                  <TableCell className="whitespace-nowrap px-2 py-3 text-center"><Badge variant={auditActionTone(row.action)}>{auditActionLabel(row.action)}</Badge></TableCell>
+                  <TableCell className="px-2 py-3 text-center">
                     <Button type="button" variant="ghost" size="icon" onClick={() => setAuditDetailRow(row)} aria-label={`${t('audit.viewDetails')} · ${auditActionLabel(row.action)}`} className="size-7">
                       <Eye size={16} aria-hidden="true" />
                     </Button>
@@ -1213,10 +1213,10 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{t('roles.tableRole')}</TableHead>
-                  <TableHead>{t('roles.tablePermissions')}</TableHead>
-                  <TableHead>{t('roles.tableUsers')}</TableHead>
-                  <TableHead>{t('roles.tableActions')}</TableHead>
+                  <TableHead className="text-center">{t('roles.tableRole')}</TableHead>
+                  <TableHead className="text-center">{t('roles.tablePermissions')}</TableHead>
+                  <TableHead className="text-center">{t('roles.tableUsers')}</TableHead>
+                  <TableHead className="text-center">{t('roles.tableActions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1227,11 +1227,11 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
                 ) : (roles ?? []).map((role) => (
                   <TableRow key={role.id} onClick={() => openRoleDetail(role)} className="cursor-pointer hover:bg-muted/50">
                     <TableCell className="px-2 py-3">
-                      <button type="button" onClick={(event) => { event.stopPropagation(); openRoleDetail(role) }} className="block cursor-pointer truncate border-0 bg-transparent p-0 text-left text-sm font-medium text-foreground hover:text-primary">{role.name}</button>
+                      <button type="button" onClick={(event) => { event.stopPropagation(); openRoleDetail(role) }} className="block w-full cursor-pointer truncate border-0 bg-transparent p-0 text-center text-sm font-medium text-foreground hover:text-primary">{role.name}</button>
                     </TableCell>
-                    <TableCell className="px-2 py-3"><PermissionChips keys={role.permission_keys} all={role.name === 'super_admin'} /></TableCell>
-                    <TableCell className="whitespace-nowrap px-2 py-3 text-xs tabular-nums text-muted-foreground">{role.user_count}</TableCell>
-                    <TableCell className="whitespace-nowrap px-2 py-3 text-xs text-muted-foreground">
+                    <TableCell className="px-2 py-3 text-center"><PermissionChips keys={role.permission_keys} all={role.name === 'super_admin'} className="justify-center" /></TableCell>
+                    <TableCell className="whitespace-nowrap px-2 py-3 text-center text-xs tabular-nums text-muted-foreground">{role.user_count}</TableCell>
+                    <TableCell className="whitespace-nowrap px-2 py-3 text-center text-xs text-muted-foreground">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={t('roles.moreOptions')} onClick={(event) => event.stopPropagation()}>
