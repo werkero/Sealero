@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Activity, ChevronLeft, ChevronRight, Database, Eye, LayoutGrid, MoreVertical, Pencil, Plus, ScrollText, Search, Settings, Shield, SlidersHorizontal, Smartphone, Trash2, UserPlus, Users as UsersIcon } from 'lucide-react'
+import { Activity, ChevronLeft, ChevronRight, Database, Eye, LayoutGrid, MoreVertical, Pencil, Plus, ScrollText, Search, Settings, Shield, SlidersHorizontal, Smartphone, Trash2, TrendingDown, TrendingUp, UserPlus, Users as UsersIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { BackendShell } from '../App'
@@ -38,7 +38,14 @@ import {
   type AdminSettingsResponse,
   type AdminSettingsUpdate,
 } from '../features/admin/contract'
-import { OverviewTrendChart } from '../features/admin/OverviewTrendChart'
+import {
+  cumulativeTotals,
+  MetricSparkline,
+  OverviewTrendChart,
+  percentChange,
+  RoleDonut,
+  type RoleSlice,
+} from '../features/admin/overview-charts'
 
 
 /** i18n suffix for each permission key (admin.json `permissions.descriptions.*`). */
@@ -218,6 +225,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     return () => { active = false; controller.abort() }
   }, [adminClient, t])
 
+  const [trendDays, setTrendDays] = useState<7 | 14 | 30>(14)
   const [trend, setTrend] = useState<AdminOverviewTrendResponse | null>(null)
   const [trendError, setTrendError] = useState('')
   const [trendLoading, setTrendLoading] = useState(true)
@@ -225,7 +233,8 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
   useEffect(() => {
     const controller = new AbortController()
     let active = true
-    void adminClient.getOverviewTrend(14, controller.signal).then(
+    setTrendLoading(true)
+    void adminClient.getOverviewTrend(trendDays, controller.signal).then(
       (data) => { if (active) { setTrend(data); setTrendLoading(false) } },
       (error: unknown) => {
         if (!active) return
@@ -234,7 +243,40 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       },
     )
     return () => { active = false; controller.abort() }
-  }, [adminClient, t])
+  }, [adminClient, t, trendDays])
+
+  // Overview extras: role distribution (donut) + recent activity. One user
+  // list serves both (role counts + actor display names). Best-effort: a
+  // failure here leaves the two panels empty instead of breaking the page.
+  const [overviewUsers, setOverviewUsers] = useState<readonly AdminUserListItem[] | null>(null)
+  const [recentAudit, setRecentAudit] = useState<readonly AdminAuditRow[] | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let active = true
+    void adminClient.listUsers({ limit: 100 }, controller.signal).then(
+      (data) => { if (active) setOverviewUsers(data.users) },
+      () => { if (active) setOverviewUsers([]) },
+    )
+    void adminClient.listAudit({ limit: 5 }, controller.signal).then(
+      (data) => { if (active) setRecentAudit(data.items) },
+      () => { if (active) setRecentAudit([]) },
+    )
+    return () => { active = false; controller.abort() }
+  }, [adminClient])
+
+  const overviewUserNames = useMemo(
+    () => new Map((overviewUsers ?? []).map((user) => [user.id, user.display_name?.trim() || user.email])),
+    [overviewUsers],
+  )
+  const roleSlices: readonly RoleSlice[] = useMemo(() => {
+    const users = overviewUsers ?? []
+    return [
+      { key: 'superAdmin', label: t('roles.superAdmin'), value: users.filter((user) => user.is_super_admin).length },
+      { key: 'admin', label: t('roles.admin'), value: users.filter((user) => user.is_admin && !user.is_super_admin).length },
+      { key: 'user', label: t('roles.user'), value: users.filter((user) => !user.is_admin && !user.is_super_admin).length },
+    ]
+  }, [overviewUsers, t])
 
   const [roles, setRoles] = useState<readonly AdminRole[] | null>(null)
   const [roleCatalog, setRoleCatalog] = useState<readonly AdminPermission[] | null>(null)
@@ -579,43 +621,167 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
   }, [auditCursorStack, auditFilters, loadAudit])
 
   const renderOverview = () => {
-    const metrics: [string, string, string, string, typeof UsersIcon][] = [
-      ['totalUsers', t('overview.totalUsers'), t('overview.allTime'), overview === null ? '—' : String(overview.total_users), UsersIcon],
-      ['todayNewUsers', t('overview.todayNewUsers'), t('overview.utcDay'), overview === null ? '—' : String(overview.today_new_users), UserPlus],
-      ['todayActiveUsers', t('overview.todayActiveUsers'), t('overview.utcDay'), overview === null ? '—' : String(overview.today_active_users), Activity],
-      ['totalDevices', t('overview.totalDevices'), t('overview.allDevices'), overview === null ? '—' : String(overview.total_devices), Smartphone],
-      ['databaseConnections', t('overview.databaseConnections'), t('overview.livePool'), overview === null ? '—' : String(overview.db_connections), Database],
+    const days = trend?.days ?? []
+    const last = days[days.length - 1]
+    const prev = days[days.length - 2]
+    const newDelta = last && prev ? percentChange(last.new_users, prev.new_users) : null
+    const activeDelta = last && prev ? percentChange(last.active_users, prev.active_users) : null
+    const rangeNew = days.reduce((sum, day) => sum + day.new_users, 0)
+    const totalSpark = overview ? cumulativeTotals(days, overview.total_users) : []
+    const newSpark = days.map((day) => day.new_users)
+    const activeSpark = days.map((day) => day.active_users)
+    const formatDelta = (delta: number | null): string | null => {
+      if (delta === null) return null
+      const rounded = Math.abs(delta) >= 10 ? Math.round(delta) : Math.round(delta * 10) / 10
+      return `${delta > 0 ? '+' : ''}${rounded}%`
+    }
+    const deltaBadge = (delta: number | null, label: string) => {
+      const text = formatDelta(delta)
+      if (text === null) return null
+      return (
+        <span className="inline-flex items-center gap-1 text-xs">
+          <span className={`inline-flex items-center gap-0.5 font-medium ${delta !== null && delta > 0 ? 'text-emerald-600 dark:text-emerald-400' : delta !== null && delta < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
+            {delta !== null && delta > 0 ? <TrendingUp className="size-3.5" aria-hidden="true" /> : delta !== null && delta < 0 ? <TrendingDown className="size-3.5" aria-hidden="true" /> : null}
+            {text}
+          </span>
+          <span className="text-muted-foreground">{label}</span>
+        </span>
+      )
+    }
+    const metrics: {
+      key: string
+      label: string
+      detail: string
+      value: string
+      Icon: typeof UsersIcon
+      sparkline: readonly number[] | null
+      sparkColor: string
+      delta: React.ReactNode
+    }[] = [
+      {
+        key: 'totalUsers', label: t('overview.totalUsers'), detail: t('overview.allTime'),
+        value: overview === null ? '—' : String(overview.total_users), Icon: UsersIcon,
+        sparkline: totalSpark, sparkColor: 'var(--primary)',
+        delta: days.length === 0 ? null : (
+          <span className="inline-flex items-center gap-1 text-xs">
+            <span className="inline-flex items-center gap-0.5 font-medium text-emerald-600 dark:text-emerald-400">
+              <TrendingUp className="size-3.5" aria-hidden="true" />+{rangeNew}
+            </span>
+            <span className="text-muted-foreground">{t('overview.newInRange', { days: trendDays })}</span>
+          </span>
+        ),
+      },
+      {
+        key: 'todayNewUsers', label: t('overview.todayNewUsers'), detail: t('overview.utcDay'),
+        value: overview === null ? '—' : String(overview.today_new_users), Icon: UserPlus,
+        sparkline: newSpark, sparkColor: 'var(--primary)',
+        delta: deltaBadge(newDelta, t('overview.vsYesterday')),
+      },
+      {
+        key: 'todayActiveUsers', label: t('overview.todayActiveUsers'), detail: t('overview.utcDay'),
+        value: overview === null ? '—' : String(overview.today_active_users), Icon: Activity,
+        sparkline: activeSpark, sparkColor: 'oklch(0.6 0.14 162)',
+        delta: deltaBadge(activeDelta, t('overview.vsYesterday')),
+      },
+      {
+        key: 'totalDevices', label: t('overview.totalDevices'), detail: t('overview.allDevices'),
+        value: overview === null ? '—' : String(overview.total_devices), Icon: Smartphone,
+        sparkline: null, sparkColor: '', delta: null,
+      },
+      {
+        key: 'databaseConnections', label: t('overview.databaseConnections'), detail: t('overview.livePool'),
+        value: overview === null ? '—' : String(overview.db_connections), Icon: Database,
+        sparkline: null, sparkColor: '', delta: null,
+      },
     ]
     return (
       <>
         {overviewError ? <Alert variant="destructive"><AlertDescription>{overviewError}</AlertDescription></Alert> : null}
 
         <section className="grid grid-cols-5 gap-4 max-[1100px]:grid-cols-3 max-[760px]:grid-cols-2" aria-label={t('overview.metricsLabel')}>
-          {metrics.map(([key, label, detail, value, Icon]) => (
+          {metrics.map(({ key, label, detail, value, Icon, sparkline, sparkColor, delta }) => (
             <Card className="gap-0 p-4" key={key}>
               <div className="flex w-full items-start justify-between gap-2">
                 <span className="text-xs font-medium leading-snug text-muted-foreground">{label}</span>
                 <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
               </div>
               <strong className="mt-4 text-3xl font-semibold tabular-nums tracking-tight text-foreground">{overviewLoading && overview === null ? t('loading') : value}</strong>
-              <span className="mt-1 text-xs text-muted-foreground">{detail}</span>
+              <span className="mt-1 flex min-h-4 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                {delta}
+                {delta ? null : <span>{detail}</span>}
+              </span>
+              {sparkline !== null && sparkline.length >= 2 ? (
+                <div className="mt-2 h-8 w-full">
+                  <MetricSparkline values={sparkline} color={sparkColor} />
+                </div>
+              ) : null}
             </Card>
           ))}
         </section>
 
+        <section className="mt-4 grid grid-cols-3 gap-4 max-[1100px]:grid-cols-1">
+          <Card className="col-span-2 max-[1100px]:col-span-1">
+            <CardHeader>
+              <CardTitle id="admin-trend-title">{t('overview.trendTitle', { days: trendDays })}</CardTitle>
+              <CardAction>
+                <div className="flex gap-1" role="group" aria-label={t('overview.trendTitle', { days: trendDays })}>
+                  {([7, 14, 30] as const).map((range) => (
+                    <Button
+                      key={range}
+                      variant={trendDays === range ? 'secondary' : 'ghost'}
+                      size="sm"
+                      className="h-7 px-2.5 text-xs"
+                      onClick={() => setTrendDays(range)}
+                    >
+                      {t('overview.rangeDays', { days: range })}
+                    </Button>
+                  ))}
+                </div>
+              </CardAction>
+            </CardHeader>
+            <CardContent>
+              {trendError ? <Alert variant="destructive"><AlertDescription>{trendError}</AlertDescription></Alert>
+                : trendLoading && trend === null ? <p className="text-xs text-muted-foreground">{t('loading')}</p>
+                : trend === null ? null
+                : <OverviewTrendChart days={trend.days} newUsersLabel={t('overview.trendNewUsers')} activeUsersLabel={t('overview.trendActiveUsers')} />}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>{t('overview.roleDonutTitle')}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {overviewUsers === null ? <p className="text-xs text-muted-foreground">{t('loading')}</p> : <RoleDonut slices={roleSlices} />}
+            </CardContent>
+          </Card>
+        </section>
+
         <Card className="mt-4">
           <CardHeader>
-            <CardTitle id="admin-trend-title">{t('overview.trendTitle')}</CardTitle>
+            <CardTitle>{t('overview.recentActivityTitle')}</CardTitle>
+            <CardAction>
+              <Button variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setSection('audit')}>
+                {t('overview.viewAll')}
+              </Button>
+            </CardAction>
           </CardHeader>
           <CardContent>
-            {trendError ? <Alert variant="destructive"><AlertDescription>{trendError}</AlertDescription></Alert>
-              : trendLoading && trend === null ? <p className="text-xs text-muted-foreground">{t('loading')}</p>
-              : trend === null ? null
-              : <OverviewTrendChart days={trend.days} newUsersLabel={t('overview.trendNewUsers')} activeUsersLabel={t('overview.trendActiveUsers')} />}
+            {recentAudit === null ? <p className="text-xs text-muted-foreground">{t('loading')}</p>
+              : recentAudit.length === 0 ? <p className="text-xs text-muted-foreground">{t('overview.noRecentActivity')}</p>
+              : (
+                <ul className="divide-y">
+                  {recentAudit.map((row) => (
+                    <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 first:pt-0 last:pb-0">
+                      <Badge variant={auditActionTone(row.action)}>{auditActionLabel(row.action)}</Badge>
+                      <span className="text-xs font-medium text-foreground">{overviewUserNames.get(row.actor_user_id ?? '') ?? shortId(row.actor_user_id)}</span>
+                      <span className="ml-auto text-xs tabular-nums text-muted-foreground">{formatDateTime(row.created_at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
           </CardContent>
         </Card>
-
-
       </>
     )
   }

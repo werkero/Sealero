@@ -23,9 +23,16 @@
     "utcDay": "Servertag · UTC",
     "allDevices": "Registrierte Geräte",
     "livePool": "Aktueller Verbindungspool",
-    "trendTitle": "Benutzertrend · letzte 14 Tage",
+    "trendTitle": "Benutzertrend · letzte {{days}} Tage",
     "trendNewUsers": "Neue Benutzer",
-    "trendActiveUsers": "Aktive Benutzer"
+    "trendActiveUsers": "Aktive Benutzer",
+    "rangeDays": "{{days}} Tage",
+    "vsYesterday": "vs. gestern",
+    "newInRange": "Neu in {{days}} Tagen",
+    "roleDonutTitle": "Rollenverteilung",
+    "recentActivityTitle": "Letzte Aktivitäten",
+    "viewAll": "Alle ansehen",
+    "noRecentActivity": "Keine Aktivitäten"
   },
   "settings": {
     "title": "Systemeinstellungen",

@@ -23,9 +23,16 @@
     "utcDay": "伺服器日期 · UTC",
     "allDevices": "已登記裝置",
     "livePool": "即時連線池",
-    "trendTitle": "用戶趨勢 · 最近 14 天",
+    "trendTitle": "用戶趨勢 · 最近 {{days}} 天",
     "trendNewUsers": "新增用戶",
-    "trendActiveUsers": "活躍用戶"
+    "trendActiveUsers": "活躍用戶",
+    "rangeDays": "{{days}} 天",
+    "vsYesterday": "較昨日",
+    "newInRange": "近 {{days}} 天新增",
+    "roleDonutTitle": "角色分佈",
+    "recentActivityTitle": "最近動態",
+    "viewAll": "查看全部",
+    "noRecentActivity": "暫無動態"
   },
   "settings": {
     "title": "系統設置",

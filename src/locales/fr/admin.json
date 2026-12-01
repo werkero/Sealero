@@ -23,9 +23,16 @@
     "utcDay": "Jour du serveur · UTC",
     "allDevices": "Appareils enregistrés",
     "livePool": "Pool de connexions en temps réel",
-    "trendTitle": "Tendance des utilisateurs · 14 derniers jours",
+    "trendTitle": "Tendance des utilisateurs · {{days}} derniers jours",
     "trendNewUsers": "Nouveaux utilisateurs",
-    "trendActiveUsers": "Utilisateurs actifs"
+    "trendActiveUsers": "Utilisateurs actifs",
+    "rangeDays": "{{days}} jours",
+    "vsYesterday": "vs hier",
+    "newInRange": "Nouveaux sur {{days}} jours",
+    "roleDonutTitle": "Répartition des rôles",
+    "recentActivityTitle": "Activité récente",
+    "viewAll": "Tout voir",
+    "noRecentActivity": "Aucune activité"
   },
   "settings": {
     "title": "Paramètres système",

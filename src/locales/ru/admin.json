@@ -23,9 +23,16 @@
     "utcDay": "День сервера · UTC",
     "allDevices": "Зарегистрированные устройства",
     "livePool": "Текущий пул подключений",
-    "trendTitle": "Тенденция пользователей · последние 14 дней",
+    "trendTitle": "Тенденция пользователей · последние {{days}} дней",
     "trendNewUsers": "Новые пользователи",
-    "trendActiveUsers": "Активные пользователи"
+    "trendActiveUsers": "Активные пользователи",
+    "rangeDays": "{{days}} дн.",
+    "vsYesterday": "к вчера",
+    "newInRange": "Новые за {{days}} дн.",
+    "roleDonutTitle": "Распределение ролей",
+    "recentActivityTitle": "Недавняя активность",
+    "viewAll": "Показать все",
+    "noRecentActivity": "Нет активности"
   },
   "settings": {
     "title": "Системные настройки",
