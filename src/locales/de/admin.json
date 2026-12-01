@@ -204,7 +204,6 @@
       "make_admin": "Zum Admin machen",
       "remove_admin": "Adminrechte entziehen"
     },
-    "deleteRequirement": "Löschen ist unwiderruflich: doppelte Bestätigung und erneute Eingabe des Admin-Anmeldepassworts erforderlich, niemals des Master-Passworts.",
     "noUsers": "Keine Benutzer für diese Filter.",
     "selectUserHint": "Wählen Sie einen Benutzer aus der Liste, um Profildetails zu sehen.",
     "devicesEmpty": "Für dieses Konto sind keine Geräte registriert.",
@@ -285,5 +284,8 @@
       "rolesManage": "Rollen erstellen, ändern und löschen; Rollenberechtigungen ändern; Rollenbenutzer zuweisen und entfernen",
       "dumpRead": "Verschlüsselte Datenbanksicherung herunterladen"
     }
+  },
+  "pagination": {
+    "page": "Seite {{count}}"
   }
 }

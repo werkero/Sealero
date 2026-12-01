@@ -204,7 +204,6 @@
       "make_admin": "设为管理员",
       "remove_admin": "取消管理员"
     },
-    "deleteRequirement": "删除不可逆：须二次确认并重新输入管理员登录密码；不得使用主密码。",
     "noUsers": "没有符合筛选条件的用户。",
     "selectUserHint": "从列表中选择一位用户以查看资料详情。",
     "devicesEmpty": "此账号未注册任何设备。",
@@ -285,5 +284,8 @@
       "rolesManage": "增删改角色，修改角色权限，指派、移除角色用户",
       "dumpRead": "下载数据库密文备份"
     }
+  },
+  "pagination": {
+    "page": "第 {{count}} 页"
   }
 }

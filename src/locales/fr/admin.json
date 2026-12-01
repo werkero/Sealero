@@ -204,7 +204,6 @@
       "make_admin": "Promouvoir administrateur",
       "remove_admin": "Retirer le rôle admin"
     },
-    "deleteRequirement": "La suppression est irréversible : double confirmation et nouvelle saisie du mot de passe de connexion admin requises, jamais le mot de passe principal.",
     "noUsers": "Aucun utilisateur ne correspond à ces filtres.",
     "selectUserHint": "Sélectionnez un utilisateur dans la liste pour voir les détails du profil.",
     "devicesEmpty": "Aucun appareil enregistré pour ce compte.",
@@ -285,5 +284,8 @@
       "rolesManage": "Créer, modifier et supprimer des rôles ; modifier les autorisations des rôles ; assigner et retirer des utilisateurs de rôle",
       "dumpRead": "Télécharger la sauvegarde chiffrée de la base de données"
     }
+  },
+  "pagination": {
+    "page": "Page {{count}}"
   }
 }

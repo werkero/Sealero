@@ -204,7 +204,6 @@
       "make_admin": "設為管理員",
       "remove_admin": "取消管理員"
     },
-    "deleteRequirement": "刪除不可復原：必須再次確認並重新輸入管理員登入密碼；不得使用主密碼。",
     "noUsers": "沒有符合篩選條件的使用者。",
     "selectUserHint": "從清單中選擇一位使用者以查看資料詳情。",
     "devicesEmpty": "此帳號未註冊任何裝置。",
@@ -285,5 +284,8 @@
       "rolesManage": "增刪改角色，修改角色權限，指派、移除角色用戶",
       "dumpRead": "下載數據庫密文備份"
     }
+  },
+  "pagination": {
+    "page": "第 {{count}} 頁"
   }
 }

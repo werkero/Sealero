@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Activity, ChevronLeft, ChevronRight, Database, Eye, LayoutGrid, MoreVertical, Pencil, Plus, ScrollText, Search, Settings, Shield, SlidersHorizontal, Smartphone, Trash2, TrendingDown, TrendingUp, UserPlus, Users as UsersIcon } from 'lucide-react'
+import { Activity, ChevronLeft, Database, Eye, LayoutGrid, MoreVertical, Pencil, Plus, ScrollText, Search, Settings, Shield, SlidersHorizontal, Smartphone, Trash2, TrendingDown, TrendingUp, UserPlus, Users as UsersIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { BackendShell } from '../App'
@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { UserAvatar } from '../components/UserAvatar'
 import { InfoGrid } from '../features/admin/info-grid'
 import { PermissionChips } from '../features/admin/permission-chips'
+import { TablePagination } from '../features/admin/table-pagination'
 import type { AppearancePreference } from '../features/settings/preferences'
 import type { VaultIdentity } from '../client/contracts'
 import { AdminApiError, createAdminClient, type AdminClient } from '../client/admin'
@@ -992,15 +993,17 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
             </TableBody>
           </Table>
         </div>
-          <div className="flex items-center justify-between gap-3 text-xs leading-relaxed text-muted-foreground max-[430px]:flex-col max-[430px]:items-start">
-            <span>{auditPage === null ? '—' : `${t('audit.totalCount', { count: auditPage.total_count })}`}</span>
-            <div className="flex items-center gap-2">
-            <Button type="button" disabled={auditCursorStack.length < 2 || auditLoading} onClick={auditPreviousPage} aria-label={t('audit.previousPage')} variant="outline" size="icon" className="size-7">‹</Button>
-            <Button type="button" disabled={!auditPage?.has_more || auditLoading} onClick={auditNextPage} aria-label={t('audit.nextPage')} variant="outline" size="icon" className="size-7"><ChevronRight size={16} aria-hidden="true" /></Button>
-          </div>
-          </div>
         </CardContent>
       </Card>
+      <TablePagination
+        totalText={auditPage === null ? null : t('audit.totalCount', { count: auditPage.total_count })}
+        page={auditCursorStack.length}
+        hasMore={auditPage?.has_more ?? false}
+        hasPrevious={auditCursorStack.length >= 2}
+        loading={auditLoading}
+        onPrevious={auditPreviousPage}
+        onNext={auditNextPage}
+      />
 
       <Dialog open={auditDetailRow !== null} onOpenChange={(nextOpen) => { if (!nextOpen) setAuditDetailRow(null) }}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">

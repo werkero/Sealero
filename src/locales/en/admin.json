@@ -204,7 +204,6 @@
       "make_admin": "Make admin",
       "remove_admin": "Remove admin"
     },
-    "deleteRequirement": "Deletion is irreversible: confirm twice and re-enter the administrator login password. Never use the master password.",
     "noUsers": "No users match these filters.",
     "selectUserHint": "Select a user from the list to inspect profile details.",
     "devicesEmpty": "No devices registered for this account.",
@@ -285,5 +284,8 @@
       "rolesManage": "Create, update and delete roles; change role permissions; assign and remove role users",
       "dumpRead": "Download the encrypted database dump"
     }
+  },
+  "pagination": {
+    "page": "Page {{count}}"
   }
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronRight, Search, SlidersHorizontal, Smartphone, Trash2 } from 'lucide-react'
+import { Search, SlidersHorizontal, Smartphone, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { AdminApiError, type AdminClient } from '../client/admin'
@@ -21,6 +21,7 @@ import {
 } from '../features/admin/contract'
 import { InfoGrid } from '../features/admin/info-grid'
 import { UserBadges } from '../features/admin/user-badges'
+import { TablePagination } from '../features/admin/table-pagination'
 
 
 type AdminTFunction = TFunction<'admin', undefined>
@@ -401,6 +402,12 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
                     </Button>
                   )
                 })}
+                <Button type="button" disabled={selectedUser === null || pendingAction !== null || isSelf || selectedUser?.is_super_admin === true} onClick={() => { setConfirmAction('delete'); setConfirmPassword(''); setActionMessage('') }} variant="destructive">
+                  {t('users.actions.delete')}
+                </Button>
+                <Button type="button" disabled={selectedUser === null || pendingAction !== null} onClick={() => { setConfirmAction('revoke_all_devices'); setConfirmPassword(''); setActionMessage('') }} variant="outline">
+                  {t('users.revokeAllDevices')}
+                </Button>
               </div>
             </div>
             <div className="space-y-2">
@@ -418,16 +425,6 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
                 })}
               </div>
             </div>
-            <div className="space-y-2 border-t pt-4">
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" disabled={selectedUser === null || pendingAction !== null || isSelf || selectedUser?.is_super_admin === true} onClick={() => { setConfirmAction('delete'); setConfirmPassword(''); setActionMessage('') }} variant="destructive">
-                  {t('users.actions.delete')}
-                </Button>
-                <Button type="button" disabled={selectedUser === null || pendingAction !== null} onClick={() => { setConfirmAction('revoke_all_devices'); setConfirmPassword(''); setActionMessage('') }} variant="outline">
-                  {t('users.revokeAllDevices')}
-                </Button>
-              </div>
-            </div>
             {confirmAction !== null && selectedUser !== null ? (
               <div className="grid gap-2 rounded-lg border bg-muted p-3">
                 <strong className="text-xs text-foreground">{confirmAction === 'delete' ? t('users.confirmDelete') : t('users.confirmRevokeAll')}</strong>
@@ -442,7 +439,6 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
               </div>
             ) : null}
             {actionMessage ? <p className="text-xs leading-relaxed text-muted-foreground" role="status">{actionMessage}</p> : null}
-            <p className="text-xs leading-relaxed text-muted-foreground">{t('users.deleteRequirement')}</p>
           </CardContent>
         </Card>
       </>
@@ -545,15 +541,17 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
             </TableBody>
           </Table>
         </div>
-          <div className="flex items-center justify-between gap-3 text-xs leading-relaxed text-muted-foreground max-[430px]:flex-col max-[430px]:items-start">
-            <span>{list === null ? '—' : `${t('users.totalCount', { count: list.total_count })}`}</span>
-            <div className="flex items-center gap-2">
-              <Button type="button" disabled={cursorStack.length < 2 || listLoading} onClick={previousPage} aria-label={t('audit.previousPage')} variant="outline" size="icon" className="size-7">‹</Button>
-              <Button type="button" disabled={!list?.has_more || listLoading} onClick={nextPage} aria-label={t('audit.nextPage')} variant="outline" size="icon" className="size-7"><ChevronRight size={16} aria-hidden="true" /></Button>
-            </div>
-          </div>
         </CardContent>
       </Card>
+      <TablePagination
+        totalText={list === null ? null : t('users.totalCount', { count: list.total_count })}
+        page={cursorStack.length}
+        hasMore={list?.has_more ?? false}
+        hasPrevious={cursorStack.length >= 2}
+        loading={listLoading}
+        onPrevious={previousPage}
+        onNext={nextPage}
+      />
     </>
   )
 }

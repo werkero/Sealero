@@ -141,12 +141,11 @@ function isRefreshLockAvailable(): boolean {
  * proceeds at once instead of waiting out the full window for a lock that
  * can never exist.
  */
-async function waitForRefreshLock(signal?: AbortSignal): Promise<string | null> {
+async function waitForRefreshLock(): Promise<string | null> {
   if (!isRefreshLockAvailable()) return null
   const holder = randomUuid()
   const startedAt = Date.now()
   for (;;) {
-    throwIfAborted(signal)
     if (acquireRefreshLock(holder, Date.now())) return holder
     if (Date.now() - startedAt >= REFRESH_LOCK_WAIT_MS) return null
     await sleep(REFRESH_LOCK_POLL_MS)
@@ -202,19 +201,28 @@ export function createHttpVaultClient(baseUrl = ''): VaultClient {
     dropVaultState()
   }
 
-  async function refreshAccessToken(signal?: AbortSignal): Promise<string> {
+  /**
+   * Refreshes the access JWT through the HttpOnly refresh cookie. This is
+   * deliberately NOT abortable: once started it runs to completion even
+   * when the calling operation is superseded, because aborting it
+   * mid-flight drops the response (and its Set-Cookie) after the server
+   * already rotated the token, so the next refresh presents the stale
+   * token and the server reads it as a token-theft replay (revoking every
+   * device). Callers may still pass a signal; it is ignored here. Data
+   * requests keep their own signal and stay abortable.
+   */
+  async function refreshAccessToken(_signal?: AbortSignal): Promise<string> {
     if (refreshing) return refreshing
     refreshing = (async () => {
-      throwIfAborted(signal)
       // Serialize refreshes across tabs: the refresh token lives in one
       // shared cookie, so two tabs refreshing with the same old token would
       // look like a token-theft replay to the server (which revokes every
       // device). Only the tab holding the lock posts; the others wait for
       // it, then post with the cookie the first tab's refresh already
       // rotated. A tab that cannot get the lock in time proceeds anyway.
-      const holder = await waitForRefreshLock(signal)
+      const holder = await waitForRefreshLock()
       try {
-        const response = await fetch(`${baseUrl}/v1/auth/refresh`, { method: 'POST', credentials: 'include', signal })
+        const response = await fetch(`${baseUrl}/v1/auth/refresh`, { method: 'POST', credentials: 'include' })
         if (!response.ok) {
           const code = await readErrorCode(response)
           throw new VaultApiError(code ?? 'unauthorized', response.status)
