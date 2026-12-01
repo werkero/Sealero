@@ -70,6 +70,14 @@ type AdminSettingsView = 'general' | 'smtp' | 'dump'
 const SMTP_SETTING_KEYS: ReadonlySet<AdminSettingKey> = new Set(['smtp_host', 'smtp_port', 'smtp_user', 'smtp_pass', 'smtp_from', 'smtp_secure'])
 const GENERAL_SETTING_FIELDS = ADMIN_SETTING_FIELDS.filter((field) => !SMTP_SETTING_KEYS.has(field.key))
 const SMTP_SETTING_FIELDS = ADMIN_SETTING_FIELDS.filter((field) => SMTP_SETTING_KEYS.has(field.key))
+/** SMTP field groups for the refactored SMTP page layout. */
+const SMTP_SERVER_FIELDS = SMTP_SETTING_FIELDS.filter((field) => field.key === 'smtp_host' || field.key === 'smtp_port' || field.key === 'smtp_secure')
+const SMTP_AUTH_FIELDS = SMTP_SETTING_FIELDS.filter((field) => field.key === 'smtp_user' || field.key === 'smtp_pass')
+const SMTP_SENDER_FIELDS = SMTP_SETTING_FIELDS.filter((field) => field.key === 'smtp_from')
+/** General settings field groups for the refactored System Settings page layout. */
+const GENERAL_BASIC_FIELDS = GENERAL_SETTING_FIELDS.filter((field) => field.key === 'server_name' || field.key === 'max_vault_size_mb')
+const GENERAL_REGISTRATION_FIELDS = GENERAL_SETTING_FIELDS.filter((field) => field.key === 'allow_registration' || field.key === 'require_email_verification')
+const GENERAL_MIN_VERSION_FIELDS = GENERAL_SETTING_FIELDS.filter((field) => field.key === 'min_app_version_android' || field.key === 'min_app_version_ios' || field.key === 'min_app_version_web')
 
 /**
  * System Settings sidebar menu. Shown in place of the main admin menu while
@@ -568,22 +576,6 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     }
   }, [adminClient, settingsDraft, settingsResponse, settingsSaving, t])
 
-  const clearSetting = useCallback(async (key: AdminSettingKey) => {
-    if (settingsSaving) return
-    setSettingsSaving(true)
-    setSettingsMessage('')
-    try {
-      const response = await adminClient.updateSettings({ [key]: null })
-      setSettingsResponse(response)
-      setSettingsDraft(draftFromSettings(response.settings))
-      setSettingsMessage(t('settings.saved'))
-    } catch (error) {
-      setSettingsMessage(errorText(error, t))
-    } finally {
-      setSettingsSaving(false)
-    }
-  }, [adminClient, settingsSaving, t])
-
   const [auditFilters, setAuditFilters] = useState({ actor: '', target: '', action: '', from: '', to: '' })
   const [auditDraft, setAuditDraft] = useState(auditFilters)
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
@@ -842,6 +834,50 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     )
   }
 
+  /** The input/select for one settings field. Shared by the general row layout and the SMTP stacked layout. */
+  const settingsFieldInput = (field: (typeof ADMIN_SETTING_FIELDS)[number]) => {
+    const draftValue = settingsDraft[field.key]
+    if (field.key === 'smtp_pass') {
+      return (
+        <Input
+          id={field.key}
+          type="password"
+          autoComplete="new-password"
+          value={typeof draftValue === 'string' ? draftValue : ''}
+          onChange={(event) => setSettingsDraft((prev) => ({ ...prev, smtp_pass: event.target.value }))}
+          placeholder={t('settings.writeOnly')}
+          aria-label={t(`fields.${field.key}`)}
+        />
+      )
+    }
+    if (field.kind === 'boolean') {
+      return (
+        <Select
+          value={draftValue === true ? 'true' : 'false'}
+          onValueChange={(value) => setSettingsDraft((prev) => ({ ...prev, [field.key]: value === 'true' }))}
+        >
+          <SelectTrigger id={field.key} aria-label={t(`fields.${field.key}`)} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="true">{t('common.yes')}</SelectItem>
+            <SelectItem value="false">{t('common.no')}</SelectItem>
+          </SelectContent>
+        </Select>
+      )
+    }
+    return (
+      <Input
+        id={field.key}
+        type="text"
+        inputMode={field.kind === 'integer' || field.kind === 'nullable-integer' ? 'numeric' : 'text'}
+        value={typeof draftValue === 'string' ? draftValue : ''}
+        onChange={(event) => setSettingsDraft((prev) => ({ ...prev, [field.key]: event.target.value }))}
+        aria-label={t(`fields.${field.key}`)}
+      />
+    )
+  }
+
   const renderSettingsGeneral = () => (
     <>
       {settingsError ? <Alert variant="destructive"><AlertDescription>{settingsError}</AlertDescription></Alert> : null}
@@ -849,53 +885,25 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
 
       {settingsResponse === null ? null : (
         <Card className="mt-4">
-          <CardContent>
-            {GENERAL_SETTING_FIELDS.map((field) => {
-              const draftValue = settingsDraft[field.key]
-              return (
-                <article className="grid min-h-24 grid-cols-[minmax(150px,0.9fr)_minmax(190px,1.2fr)_auto] items-center gap-4 py-3 max-[760px]:grid-cols-[minmax(0,1fr)_auto] max-[760px]:gap-2.5" key={field.key}>
-                  <div>
-                    <h2 className="text-xs font-semibold text-foreground">{t(`fields.${field.key}`)}</h2>
-                  </div>
-                  <div className="grid justify-items-start gap-1 max-[760px]:col-[1/2] max-[760px]:row-[2]">
-                    {field.key === 'smtp_pass' ? (
-                      <Input
-                        type="password"
-                        autoComplete="new-password"
-                        value={typeof draftValue === 'string' ? draftValue : ''}
-                        onChange={(event) => setSettingsDraft((prev) => ({ ...prev, smtp_pass: event.target.value }))}
-                        placeholder={t('settings.writeOnly')}
-                        aria-label={t(`fields.${field.key}`)}
-                      />
-                    ) : field.kind === 'boolean' ? (
-                      <Select
-                        value={draftValue === true ? 'true' : 'false'}
-                        onValueChange={(value) => setSettingsDraft((prev) => ({ ...prev, [field.key]: value === 'true' }))}
-                      >
-                        <SelectTrigger aria-label={t(`fields.${field.key}`)}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="true">{t('common.yes')}</SelectItem>
-                          <SelectItem value="false">{t('common.no')}</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    ) : (
-                      <Input
-                        type="text"
-                        inputMode={field.kind === 'integer' || field.kind === 'nullable-integer' ? 'numeric' : 'text'}
-                        value={typeof draftValue === 'string' ? draftValue : ''}
-                        onChange={(event) => setSettingsDraft((prev) => ({ ...prev, [field.key]: event.target.value }))}
-                        aria-label={t(`fields.${field.key}`)}
-                      />
-                    )}
-                  </div>
-                  <Button variant="outline" size="sm" type="button" disabled={settingsSaving} onClick={() => void clearSetting(field.key)} aria-label={`${t('settings.clearOverride')} ${field.key}`}>
-                    {t('settings.clearOverride')}
-                  </Button>
-                </article>
-              )
-            })}
+          <CardContent className="grid gap-6">
+            <section className="grid gap-3" aria-label={t('settings.generalBasic')}>
+              <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{t('settings.generalBasic')}</h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {GENERAL_BASIC_FIELDS.map((field) => renderSettingsField(field))}
+              </div>
+            </section>
+            <section className="grid gap-3" aria-label={t('settings.generalRegistration')}>
+              <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{t('settings.generalRegistration')}</h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {GENERAL_REGISTRATION_FIELDS.map((field) => renderSettingsField(field))}
+              </div>
+            </section>
+            <section className="grid gap-3" aria-label={t('settings.generalMinVersions')}>
+              <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{t('settings.generalMinVersions')}</h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {GENERAL_MIN_VERSION_FIELDS.map((field) => renderSettingsField(field))}
+              </div>
+            </section>
           </CardContent>
           <CardFooter className="justify-between gap-4 max-[430px]:flex-col max-[430px]:items-start">
             {settingsMessage ? <p className="text-xs leading-relaxed text-muted-foreground">{settingsMessage}</p> : <span />}
@@ -914,6 +922,14 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     </>
   )
 
+  /** One settings field in the stacked layout: label above the input. */
+  const renderSettingsField = (field: (typeof ADMIN_SETTING_FIELDS)[number]) => (
+    <div className="grid gap-1.5" key={field.key}>
+      <Label htmlFor={field.key} className="text-xs font-semibold">{t(`fields.${field.key}`)}</Label>
+      {settingsFieldInput(field)}
+    </div>
+  )
+
   const renderSettingsSmtp = () => (
     <>
       {settingsError ? <Alert variant="destructive"><AlertDescription>{settingsError}</AlertDescription></Alert> : null}
@@ -921,53 +937,31 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
 
       {settingsResponse === null ? null : (
         <Card className="mt-4">
-          <CardContent>
-            {SMTP_SETTING_FIELDS.map((field) => {
-              const draftValue = settingsDraft[field.key]
-              return (
-                <article className="grid min-h-24 grid-cols-[minmax(150px,0.9fr)_minmax(190px,1.2fr)_auto] items-center gap-4 py-3 max-[760px]:grid-cols-[minmax(0,1fr)_auto] max-[760px]:gap-2.5" key={field.key}>
-                  <div>
-                    <h2 className="text-xs font-semibold text-foreground">{t(`fields.${field.key}`)}</h2>
-                  </div>
-                  <div className="grid justify-items-start gap-1 max-[760px]:col-[1/2] max-[760px]:row-[2]">
-                    {field.key === 'smtp_pass' ? (
-                      <Input
-                        type="password"
-                        autoComplete="new-password"
-                        value={typeof draftValue === 'string' ? draftValue : ''}
-                        onChange={(event) => setSettingsDraft((prev) => ({ ...prev, smtp_pass: event.target.value }))}
-                        placeholder={t('settings.writeOnly')}
-                        aria-label={t(`fields.${field.key}`)}
-                      />
-                    ) : field.kind === 'boolean' ? (
-                      <Select
-                        value={draftValue === true ? 'true' : 'false'}
-                        onValueChange={(value) => setSettingsDraft((prev) => ({ ...prev, [field.key]: value === 'true' }))}
-                      >
-                        <SelectTrigger aria-label={t(`fields.${field.key}`)}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="true">{t('common.yes')}</SelectItem>
-                          <SelectItem value="false">{t('common.no')}</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    ) : (
-                      <Input
-                        type="text"
-                        inputMode={field.kind === 'integer' || field.kind === 'nullable-integer' ? 'numeric' : 'text'}
-                        value={typeof draftValue === 'string' ? draftValue : ''}
-                        onChange={(event) => setSettingsDraft((prev) => ({ ...prev, [field.key]: event.target.value }))}
-                        aria-label={t(`fields.${field.key}`)}
-                      />
-                    )}
-                  </div>
-                  <Button variant="outline" size="sm" type="button" disabled={settingsSaving} onClick={() => void clearSetting(field.key)} aria-label={`${t('settings.clearOverride')} ${field.key}`}>
-                    {t('settings.clearOverride')}
-                  </Button>
-                </article>
-              )
-            })}
+          <CardHeader>
+            <CardTitle>SMTP</CardTitle>
+            <CardAction>
+              <Badge variant={settingsResponse.smtp_pass_configured ? 'secondary' : 'outline'}>
+                {settingsResponse.smtp_pass_configured ? t('settings.smtpConfigured') : t('settings.smtpNotConfigured')}
+              </Badge>
+            </CardAction>
+          </CardHeader>
+          <CardContent className="grid gap-6">
+            <section className="grid gap-3" aria-label={t('settings.smtpServer')}>
+              <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{t('settings.smtpServer')}</h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {SMTP_SERVER_FIELDS.map((field) => renderSettingsField(field))}
+              </div>
+            </section>
+            <section className="grid gap-3" aria-label={t('settings.smtpAuth')}>
+              <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{t('settings.smtpAuth')}</h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {SMTP_AUTH_FIELDS.map((field) => renderSettingsField(field))}
+              </div>
+            </section>
+            <section className="grid gap-3" aria-label={t('settings.smtpSender')}>
+              <h2 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{t('settings.smtpSender')}</h2>
+              {SMTP_SENDER_FIELDS.map((field) => renderSettingsField(field))}
+            </section>
           </CardContent>
           <CardFooter className="justify-between gap-4 max-[430px]:flex-col max-[430px]:items-start">
             {settingsMessage ? <p className="text-xs leading-relaxed text-muted-foreground">{settingsMessage}</p> : <span />}
@@ -975,13 +969,6 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
           </CardFooter>
         </Card>
       )}
-
-      <Card className="mt-4">
-        <CardContent className="flex flex-wrap items-center justify-between gap-4">
-          <CardTitle id="admin-smtp-title">{t('settings.smtpPasswordStatus')}</CardTitle>
-          <strong className="text-xs font-medium">{settingsResponse === null ? '—' : settingsResponse.smtp_pass_configured ? t('settings.smtpConfigured') : t('settings.smtpNotConfigured')}</strong>
-        </CardContent>
-      </Card>
     </>
   )
 
