@@ -117,7 +117,7 @@ function AiCall() {
 
   return (
     <motion.section
-      className="box-border flex min-h-svh w-full items-center px-[clamp(20px,5vw,64px)] py-[clamp(48px,8vw,96px)]"
+      className="box-border flex min-h-svh w-full items-center py-[clamp(48px,8vw,96px)]"
       aria-labelledby="ai-title"
       initial={{ opacity: 0, y: 24 }}
       whileInView={{ opacity: 1, y: 0 }}
@@ -194,20 +194,17 @@ function AiCall() {
  * store buttons and the phone are placeholders (disabled, "coming soon"). */
 function AppDownload() {
   const { t } = useTranslation('common')
+  const reduceMotion = useReducedMotion()
   return (
-    <motion.section
-      className="box-border flex min-h-svh w-full items-center px-[clamp(20px,5vw,64px)] py-[clamp(48px,8vw,96px)]"
+    <section
+      className="box-border flex w-full items-center py-[clamp(48px,8vw,96px)]"
       aria-labelledby="app-title"
-      initial={{ opacity: 0, y: 24 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-80px' }}
-      transition={{ duration: 0.5, ease: 'easeOut' }}
     >
-      <div className="mx-auto grid w-[min(100%,1200px)] grid-cols-[minmax(0,6fr)_minmax(0,5fr)] items-center gap-[clamp(32px,5vw,72px)] max-[900px]:grid-cols-1">
-        <div>
-          <h2 id="app-title" className="m-0 text-[clamp(28px,4vw,40px)] font-[650] tracking-[-0.04em] leading-[1.15] text-foreground">{t('appTitle')}</h2>
-          <p className="mt-4 max-w-[520px] text-[17px] leading-[1.65] text-muted-foreground">{t('appSubtitle')}</p>
-          <div className="mt-8 flex flex-wrap gap-3">
+      <div className="mx-auto grid w-[min(100%,1200px)] grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-[clamp(32px,5vw,72px)] max-[900px]:grid-cols-1">
+        <div className="text-center">
+          <motion.h2 id="app-title" className="m-0 text-[clamp(28px,4vw,40px)] font-[650] tracking-[-0.04em] leading-[1.15] text-foreground" initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-80px' }} transition={{ duration: 0.5, ease: 'easeOut' }}>{t('appTitle')}</motion.h2>
+          <motion.p className="mx-auto mt-4 max-w-[460px] text-[17px] leading-[1.65] text-muted-foreground" initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-80px' }} transition={{ duration: 0.5, ease: 'easeOut', delay: 0.08 }}>{t('appSubtitle')}</motion.p>
+          <motion.div className="mt-8 flex flex-wrap justify-center gap-3" initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-80px' }} transition={{ duration: 0.5, ease: 'easeOut', delay: 0.16 }}>
             <Button variant="outline" disabled className="h-14 gap-3 rounded-[12px]! px-4" aria-label={`${t('appStore')} — ${t('appSoon')}`}>
               <AppleIcon />
               <span className="flex flex-col items-start leading-tight">
@@ -222,18 +219,20 @@ function AppDownload() {
                 <span className="text-[15px] font-semibold">{t('googlePlay')}</span>
               </span>
             </Button>
-          </div>
+          </motion.div>
         </div>
-        <div className="flex items-center justify-center">
-          <div className="flex h-[540px] w-[280px] flex-col items-center justify-center gap-4 rounded-[2.5rem] border bg-card px-6 shadow-sm max-[900px]:h-[480px] max-[900px]:w-[260px]" aria-hidden="true">
-            <span className="h-1.5 w-16 rounded-full bg-muted" />
-            <img src="/sealero-logo.svg" alt="" width="72" height="72" className="h-[72px] w-[72px] dark:brightness-[1.7] dark:saturate-[1.25]" />
-            <span className="text-lg font-[650] text-foreground">Sealero</span>
-            <Badge variant="secondary">{t('appSoon')}</Badge>
-          </div>
-        </div>
+        <motion.div className="flex items-center justify-center" initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-80px' }} transition={{ duration: 0.55, ease: 'easeOut', delay: 0.1 }}>
+          <motion.div animate={reduceMotion ? undefined : { y: [0, -8, 0] }} transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}>
+            <div className="flex h-[540px] w-[280px] flex-col items-center justify-center gap-4 rounded-[2.5rem] border bg-card px-6 shadow-sm max-[900px]:h-[480px] max-[900px]:w-[260px]" aria-hidden="true">
+              <span className="h-1.5 w-16 rounded-full bg-muted" />
+              <img src="/sealero-logo.svg" alt="" width="72" height="72" className="h-[72px] w-[72px] dark:brightness-[1.7] dark:saturate-[1.25]" />
+              <span className="text-lg font-[650] text-foreground">Sealero</span>
+              <Badge variant="secondary">{t('appSoon')}</Badge>
+            </div>
+          </motion.div>
+        </motion.div>
       </div>
-    </motion.section>
+    </section>
   )
 }
 

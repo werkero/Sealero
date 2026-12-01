@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Activity, ChevronLeft, Database, Eye, LayoutGrid, MoreVertical, Pencil, Plus, ScrollText, Search, Settings, Shield, SlidersHorizontal, Smartphone, Trash2, TrendingDown, TrendingUp, UserPlus, Users as UsersIcon } from 'lucide-react'
+import { Activity, ChevronLeft, Database, Eye, LayoutGrid, Mail, MoreVertical, Pencil, Plus, ScrollText, Search, Settings, Shield, SlidersHorizontal, Smartphone, Trash2, TrendingDown, TrendingUp, UserPlus, Users as UsersIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { BackendShell } from '../App'
@@ -62,6 +62,57 @@ const permissionDescriptionKey: Record<string, string> = {
 
 type AdminSection = 'overview' | 'users' | 'roles' | 'settings' | 'audit'
 const Users = lazy(() => import('./Users').then(({ Users: component }) => ({ default: component })))
+
+/** Sub-view inside the System Settings section. */
+type AdminSettingsView = 'general' | 'smtp' | 'dump'
+
+/** The six SMTP settings live on their own submenu page. */
+const SMTP_SETTING_KEYS: ReadonlySet<AdminSettingKey> = new Set(['smtp_host', 'smtp_port', 'smtp_user', 'smtp_pass', 'smtp_from', 'smtp_secure'])
+const GENERAL_SETTING_FIELDS = ADMIN_SETTING_FIELDS.filter((field) => !SMTP_SETTING_KEYS.has(field.key))
+const SMTP_SETTING_FIELDS = ADMIN_SETTING_FIELDS.filter((field) => SMTP_SETTING_KEYS.has(field.key))
+
+/**
+ * System Settings sidebar menu. Shown in place of the main admin menu while
+ * the settings section is open, mirroring the vault Settings menu
+ * (SettingsSidebarNav in App.tsx): back button + centered title + menu items.
+ */
+function AdminSettingsSidebarNav({ view, onSelect, onBack }: {
+  view: AdminSettingsView
+  onSelect: (view: AdminSettingsView) => void
+  onBack: () => void
+}) {
+  const { t } = useTranslation(['admin', 'common'])
+  const items = [
+    { id: 'general' as const, icon: Settings, label: t('settings.title') },
+    { id: 'smtp' as const, icon: Mail, label: 'SMTP' },
+    { id: 'dump' as const, icon: Database, label: t('dump.title') },
+  ]
+  return (
+    <SidebarGroup>
+      <SidebarGroupContent>
+        <div className="relative mt-3 flex h-10 items-center px-2">
+          <button type="button" onClick={onBack} aria-label={t('common:footerBackHome')} title={t('common:footerBackHome')} className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground">
+            <ChevronLeft className="size-[18px]" aria-hidden="true" />
+          </button>
+          <span className="absolute left-1/2 -translate-x-1/2 text-sm font-semibold group-data-[collapsible=icon]:hidden">{t('settings.title')}</span>
+        </div>
+        <SidebarMenu className="mt-3 gap-2">
+          {items.map((item) => {
+            const Icon = item.icon
+            return (
+              <SidebarMenuItem key={item.id}>
+                <SidebarMenuButton isActive={view === item.id} tooltip={item.label} onClick={() => onSelect(item.id)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
+                  <Icon />
+                  <span>{item.label}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )
+          })}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  )
+}
 
 type AdminTFunction = TFunction<'admin', undefined>
 
@@ -174,6 +225,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
 }) {
   const { t } = useTranslation(['admin', 'common'])
   const [section, setSection] = useState<AdminSection>('overview')
+  const [settingsView, setSettingsView] = useState<AdminSettingsView>('general')
   const [userDetailBack, setUserDetailBack] = useState<(() => void) | null>(null)
   const sections: AdminSection[] = ['overview', 'users', 'roles', 'settings', 'audit']
   const adminClient: AdminClient = useMemo(
@@ -790,7 +842,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     )
   }
 
-  const renderSettings = () => (
+  const renderSettingsGeneral = () => (
     <>
       {settingsError ? <Alert variant="destructive"><AlertDescription>{settingsError}</AlertDescription></Alert> : null}
       {settingsLoading && settingsResponse === null ? <p className="mt-2 text-xs leading-relaxed text-muted-foreground" role="status">{t('loading')}</p> : null}
@@ -798,7 +850,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       {settingsResponse === null ? null : (
         <Card className="mt-4">
           <CardContent>
-            {ADMIN_SETTING_FIELDS.map((field) => {
+            {GENERAL_SETTING_FIELDS.map((field) => {
               const draftValue = settingsDraft[field.key]
               return (
                 <article className="grid min-h-24 grid-cols-[minmax(150px,0.9fr)_minmax(190px,1.2fr)_auto] items-center gap-4 py-3 max-[760px]:grid-cols-[minmax(0,1fr)_auto] max-[760px]:gap-2.5" key={field.key}>
@@ -859,12 +911,82 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
           <span className="whitespace-nowrap text-xs text-muted-foreground">{t('settings.fixedReadOnly')}</span>
         </CardContent>
       </Card>
+    </>
+  )
+
+  const renderSettingsSmtp = () => (
+    <>
+      {settingsError ? <Alert variant="destructive"><AlertDescription>{settingsError}</AlertDescription></Alert> : null}
+      {settingsLoading && settingsResponse === null ? <p className="mt-2 text-xs leading-relaxed text-muted-foreground" role="status">{t('loading')}</p> : null}
+
+      {settingsResponse === null ? null : (
+        <Card className="mt-4">
+          <CardContent>
+            {SMTP_SETTING_FIELDS.map((field) => {
+              const draftValue = settingsDraft[field.key]
+              return (
+                <article className="grid min-h-24 grid-cols-[minmax(150px,0.9fr)_minmax(190px,1.2fr)_auto] items-center gap-4 py-3 max-[760px]:grid-cols-[minmax(0,1fr)_auto] max-[760px]:gap-2.5" key={field.key}>
+                  <div>
+                    <h2 className="text-xs font-semibold text-foreground">{t(`fields.${field.key}`)}</h2>
+                  </div>
+                  <div className="grid justify-items-start gap-1 max-[760px]:col-[1/2] max-[760px]:row-[2]">
+                    {field.key === 'smtp_pass' ? (
+                      <Input
+                        type="password"
+                        autoComplete="new-password"
+                        value={typeof draftValue === 'string' ? draftValue : ''}
+                        onChange={(event) => setSettingsDraft((prev) => ({ ...prev, smtp_pass: event.target.value }))}
+                        placeholder={t('settings.writeOnly')}
+                        aria-label={t(`fields.${field.key}`)}
+                      />
+                    ) : field.kind === 'boolean' ? (
+                      <Select
+                        value={draftValue === true ? 'true' : 'false'}
+                        onValueChange={(value) => setSettingsDraft((prev) => ({ ...prev, [field.key]: value === 'true' }))}
+                      >
+                        <SelectTrigger aria-label={t(`fields.${field.key}`)}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="true">{t('common.yes')}</SelectItem>
+                          <SelectItem value="false">{t('common.no')}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <Input
+                        type="text"
+                        inputMode={field.kind === 'integer' || field.kind === 'nullable-integer' ? 'numeric' : 'text'}
+                        value={typeof draftValue === 'string' ? draftValue : ''}
+                        onChange={(event) => setSettingsDraft((prev) => ({ ...prev, [field.key]: event.target.value }))}
+                        aria-label={t(`fields.${field.key}`)}
+                      />
+                    )}
+                  </div>
+                  <Button variant="outline" size="sm" type="button" disabled={settingsSaving} onClick={() => void clearSetting(field.key)} aria-label={`${t('settings.clearOverride')} ${field.key}`}>
+                    {t('settings.clearOverride')}
+                  </Button>
+                </article>
+              )
+            })}
+          </CardContent>
+          <CardFooter className="justify-between gap-4 max-[430px]:flex-col max-[430px]:items-start">
+            {settingsMessage ? <p className="text-xs leading-relaxed text-muted-foreground">{settingsMessage}</p> : <span />}
+            <Button type="button" disabled={settingsSaving} onClick={() => void saveSettings()} variant={settingsSaving ? 'outline' : 'default'}>{settingsSaving ? t('loading') : t('settings.saveChanges')}</Button>
+          </CardFooter>
+        </Card>
+      )}
+
       <Card className="mt-4">
         <CardContent className="flex flex-wrap items-center justify-between gap-4">
           <CardTitle id="admin-smtp-title">{t('settings.smtpPasswordStatus')}</CardTitle>
           <strong className="text-xs font-medium">{settingsResponse === null ? '—' : settingsResponse.smtp_pass_configured ? t('settings.smtpConfigured') : t('settings.smtpNotConfigured')}</strong>
         </CardContent>
       </Card>
+    </>
+  )
+
+  const renderSettingsDump = () => (
+    <>
       <Card className="mt-4">
         <CardHeader>
           <CardDescription className="text-xs font-bold uppercase tracking-widest">{t('dump.eyebrow')}</CardDescription>
@@ -1282,7 +1404,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       user={user}
       onNavigate={onNavigate}
       onLogout={onLogout}
-      title={section === 'users' && userDetailBack ? t('users.detailsTitle') : section === 'overview' ? t('overview.title') : section === 'users' ? t('users.title') : section === 'roles' && editingRole !== null ? (editingRole === 'new' ? t('roles.newRole') : editingRole.name === 'super_admin' ? t('roles.viewRole') : t('roles.editRole')) : section === 'roles' && detailRole !== null ? detailRole.name : section === 'roles' ? t('roles.title') : section === 'settings' ? t('settings.title') : t('audit.title')}
+      title={section === 'users' && userDetailBack ? t('users.detailsTitle') : section === 'overview' ? t('overview.title') : section === 'users' ? t('users.title') : section === 'roles' && editingRole !== null ? (editingRole === 'new' ? t('roles.newRole') : editingRole.name === 'super_admin' ? t('roles.viewRole') : t('roles.editRole')) : section === 'roles' && detailRole !== null ? detailRole.name : section === 'roles' ? t('roles.title') : section === 'settings' ? (settingsView === 'dump' ? t('dump.title') : settingsView === 'smtp' ? 'SMTP' : t('settings.title')) : t('audit.title')}
       topbarAction={topbarBack !== null ? (
         <Button type="button" variant="ghost" size="icon" aria-label={section === 'users' ? t('users.backToList') : t('roles.backToList')} onClick={topbarBack}>
           <ChevronLeft className="size-4" aria-hidden="true" />
@@ -1301,13 +1423,15 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       ) : undefined}
       appearancePreference={appearancePreference}
       onAppearanceChange={onAppearanceChange}
-      nav={
+      nav={section === 'settings' ? (
+        <AdminSettingsSidebarNav view={settingsView} onSelect={setSettingsView} onBack={() => { setSection('overview'); setSettingsView('general') }} />
+      ) : (
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
               {visibleSections.map((item) => (
                 <SidebarMenuItem key={item}>
-                  <SidebarMenuButton isActive={section === item} tooltip={t(`navigation.${item}`)} onClick={() => setSection(item)}>
+                  <SidebarMenuButton isActive={section === item} tooltip={t(`navigation.${item}`)} onClick={() => { setSection(item); if (item === 'settings') setSettingsView('general') }}>
                     {item === 'overview' ? <LayoutGrid /> : item === 'users' ? <UsersIcon /> : item === 'roles' ? <Shield /> : item === 'settings' ? <Settings /> : <ScrollText />}
                     <span>{t(`navigation.${item}`)}</span>
                   </SidebarMenuButton>
@@ -1316,7 +1440,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-      }
+      )}
       menu={() => (<>
         <DropdownMenuItem onClick={() => onNavigate(`/users/${user.id}`)}>
           <LayoutGrid className="size-4" aria-hidden="true" />
@@ -1325,7 +1449,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       </>)}
     >
       <div className="min-w-0 px-[clamp(20px,4vw,54px)] pb-[26px] pt-[34px] max-[760px]:px-4 max-[760px]:pb-5 max-[760px]:pt-6">
-        {section === 'overview' ? renderOverview() : section === 'users' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Users adminClient={adminClient} currentUserId={currentUserId} onDetailBack={setUserDetailBack} /></Suspense> : section === 'roles' ? renderRoles() : section === 'settings' ? renderSettings() : renderAudit()}
+        {section === 'overview' ? renderOverview() : section === 'users' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Users adminClient={adminClient} currentUserId={currentUserId} onDetailBack={setUserDetailBack} /></Suspense> : section === 'roles' ? renderRoles() : section === 'settings' ? (settingsView === 'dump' ? renderSettingsDump() : settingsView === 'smtp' ? renderSettingsSmtp() : renderSettingsGeneral()) : renderAudit()}
       </div>
     </BackendShell>
   )
