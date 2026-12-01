@@ -148,5 +148,10 @@
   "confirmSignOut": "確認登出",
   "notFoundTitle": "找不到此頁面",
   "notFoundBody": "網址可能有誤，或預覽版尚未包含此頁面。",
-  "openHome": "返回首頁"
+  "openHome": "返回首頁",
+  "appTitle": "把保險庫裝進口袋。",
+  "appSubtitle": "Android 應用正在開發中。網頁版現已可用，隨時隨地存取你的保險庫。",
+  "appSoon": "即將推出",
+  "appStore": "App Store",
+  "googlePlay": "Google Play"
 }

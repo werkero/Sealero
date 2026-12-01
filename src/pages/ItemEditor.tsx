@@ -155,15 +155,21 @@ export function ItemEditor({ initial, onSave, onCancel, bare, onSavingChange }: 
     </div>
   )
 
-  // Dialog mode: a single-column form (the dialog is too narrow for columns).
+  // Dialog mode: two-column form so the whole form fits without scrolling.
   if (bare) {
     return (
-      <form className="grid gap-4" onSubmit={submit}>
-        {loginFields}
-        {categoryFields}
-        {securityFields}
-        {saveErrorAlert}
-        {actions}
+      <form className="grid gap-4 sm:grid-cols-2" onSubmit={submit}>
+        <div className="grid content-start gap-4">
+          {loginFields}
+        </div>
+        <div className="grid content-start gap-4">
+          {categoryFields}
+          {securityFields}
+        </div>
+        <div className="sm:col-span-2">
+          {saveErrorAlert}
+          {actions}
+        </div>
       </form>
     )
   }

@@ -148,5 +148,10 @@
   "confirmSignOut": "确认退出",
   "notFoundTitle": "找不到此页面",
   "notFoundBody": "地址可能有误，或预览版尚未包含此页面。",
-  "openHome": "返回首页"
+  "openHome": "返回首页",
+  "appTitle": "把保险库装进口袋。",
+  "appSubtitle": "Android 应用正在开发中。网页版现已可用，随时随地访问你的保险库。",
+  "appSoon": "即将推出",
+  "appStore": "App Store",
+  "googlePlay": "Google Play"
 }

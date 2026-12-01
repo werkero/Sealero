@@ -148,5 +148,10 @@
   "confirmSignOut": "Confirmer la déconnexion",
   "notFoundTitle": "Cette page n’existe pas ici",
   "notFoundBody": "L’adresse est peut-être incorrecte ou cette page n’est pas incluse dans l’aperçu.",
-  "openHome": "Retour à l’accueil"
+  "openHome": "Retour à l’accueil",
+  "appTitle": "Votre coffre-fort dans votre poche.",
+  "appSubtitle": "L’application Android est en cours de développement. La version web est déjà disponible — accédez à votre coffre-fort partout.",
+  "appSoon": "Bientôt disponible",
+  "appStore": "App Store",
+  "googlePlay": "Google Play"
 }

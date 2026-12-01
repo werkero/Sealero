@@ -148,5 +148,10 @@
   "confirmSignOut": "Abmelden bestätigen",
   "notFoundTitle": "Diese Seite gibt es hier nicht",
   "notFoundBody": "Die Adresse ist möglicherweise falsch oder diese Seite ist nicht Teil der Vorschau.",
-  "openHome": "Zur Startseite"
+  "openHome": "Zur Startseite",
+  "appTitle": "Dein Tresor in deiner Tasche.",
+  "appSubtitle": "Die Android-App ist in Entwicklung. Die Webversion ist bereits verfügbar – greife überall auf deinen Tresor zu.",
+  "appSoon": "Demnächst",
+  "appStore": "App Store",
+  "googlePlay": "Google Play"
 }

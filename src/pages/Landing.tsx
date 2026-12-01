@@ -7,12 +7,14 @@ import { UserAvatar } from '../components/UserAvatar'
 import { LanguageSelector } from '../components/LanguageSelector'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { Button } from '../components/ui/button'
+import { Badge } from '../components/ui/badge'
 import { Card } from '../components/ui/card'
 import type { VaultIdentity } from '../client/contracts'
 import type { AppearancePreference } from '../features/settings/preferences'
 import { FooterStatus } from '../features/api-health/FooterStatus'
 
 const GITHUB_REPO_URL = 'https://github.com/werkero/Sealero'
+const DISCORD_URL = 'https://discord.gg/SHXWxcBBak'
 const WERKERO_URL = 'https://werkero.vercel.app'
 
 function TypewriterTitle({ text, onDone }: { text: string; onDone: () => void }) {
@@ -188,6 +190,53 @@ function AiCall() {
   )
 }
 
+/** App intro + download module. The app is still in development, so the
+ * store buttons and the phone are placeholders (disabled, "coming soon"). */
+function AppDownload() {
+  const { t } = useTranslation('common')
+  return (
+    <motion.section
+      className="box-border flex min-h-svh w-full items-center px-[clamp(20px,5vw,64px)] py-[clamp(48px,8vw,96px)]"
+      aria-labelledby="app-title"
+      initial={{ opacity: 0, y: 24 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-80px' }}
+      transition={{ duration: 0.5, ease: 'easeOut' }}
+    >
+      <div className="mx-auto grid w-[min(100%,1200px)] grid-cols-[minmax(0,6fr)_minmax(0,5fr)] items-center gap-[clamp(32px,5vw,72px)] max-[900px]:grid-cols-1">
+        <div>
+          <h2 id="app-title" className="m-0 text-[clamp(28px,4vw,40px)] font-[650] tracking-[-0.04em] leading-[1.15] text-foreground">{t('appTitle')}</h2>
+          <p className="mt-4 max-w-[520px] text-[17px] leading-[1.65] text-muted-foreground">{t('appSubtitle')}</p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Button variant="outline" disabled className="h-14 gap-3 rounded-[12px]! px-4" aria-label={`${t('appStore')} — ${t('appSoon')}`}>
+              <AppleIcon />
+              <span className="flex flex-col items-start leading-tight">
+                <span className="text-xs text-muted-foreground">{t('appSoon')}</span>
+                <span className="text-[15px] font-semibold">{t('appStore')}</span>
+              </span>
+            </Button>
+            <Button variant="outline" disabled className="h-14 gap-3 rounded-[12px]! px-4" aria-label={`${t('googlePlay')} — ${t('appSoon')}`}>
+              <GooglePlayIcon />
+              <span className="flex flex-col items-start leading-tight">
+                <span className="text-xs text-muted-foreground">{t('appSoon')}</span>
+                <span className="text-[15px] font-semibold">{t('googlePlay')}</span>
+              </span>
+            </Button>
+          </div>
+        </div>
+        <div className="flex items-center justify-center">
+          <div className="flex h-[540px] w-[280px] flex-col items-center justify-center gap-4 rounded-[2.5rem] border bg-card px-6 shadow-sm max-[900px]:h-[480px] max-[900px]:w-[260px]" aria-hidden="true">
+            <span className="h-1.5 w-16 rounded-full bg-muted" />
+            <img src="/sealero-logo.svg" alt="" width="72" height="72" className="h-[72px] w-[72px] dark:brightness-[1.7] dark:saturate-[1.25]" />
+            <span className="text-lg font-[650] text-foreground">Sealero</span>
+            <Badge variant="secondary">{t('appSoon')}</Badge>
+          </div>
+        </div>
+      </div>
+    </motion.section>
+  )
+}
+
 function Pricing({ user, onNavigate }: { user: VaultIdentity | null; onNavigate: (path: string) => void }) {
   const { t } = useTranslation('common')
   const ctaButtonClass = 'mt-[10px] h-12 w-full justify-center rounded-[11px]! px-[18px] font-[620]! text-sm! duration-[140ms] hover:-translate-y-px motion-reduce:transition-none motion-reduce:animate-none'
@@ -319,6 +368,30 @@ function GithubIcon() {
   )
 }
 
+function DiscordIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M20.317 4.37a19.791 19.791 0 00-4.885 1.515.074.074 0 00-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 00-5.487 0 12.64 12.64 0 00-.617-1.25.077.077 0 00-.079-.037A19.736 19.736 0 003.677 4.37a.07.07 0 00-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 00.031.056 19.9 19.9 0 005.993 3.03.078.078 0 00.084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 00-.041-.106 13.107 13.107 0 01-1.872-.892.077.077 0 01-.007-.128c.126-.094.252-.192.372-.291a.074.074 0 01.077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 01.078.01c.12.098.246.198.373.292a.077.077 0 01-.006.127 12.3 12.3 0 01-1.873.892.077.077 0 00-.041.107c.36.698.772 1.363 1.225 1.993a.076.076 0 00.084.029 19.84 19.84 0 006.002-3.03.077.077 0 00.032-.055c.5-5.177-.838-9.674-3.549-13.66a.06.06 0 00-.031-.029zM8.02 15.33c-1.182 0-2.157-1.085-2.157-2.419 0-1.333.955-2.418 2.157-2.418 1.21 0 2.176 1.095 2.157 2.418 0 1.334-.956 2.419-2.157 2.419zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.418 2.157-2.418 1.21 0 2.176 1.095 2.157 2.418 0 1.334-.946 2.419-2.157 2.419z" />
+    </svg>
+  )
+}
+
+function AppleIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2.09-.198-3.9 1.08-4.617 1.08zm1.59-3.24c.72-.874 1.2-2.09 1.065-3.306-1.037.043-2.295.686-3.03 1.558-.665.765-1.245 1.987-1.088 3.163 1.15.09 2.323-.657 3.053-1.415z" />
+    </svg>
+  )
+}
+
+function GooglePlayIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M22.018 13.298l-3.919 2.218-3.515-3.493 3.543-3.521 3.891 2.202a1.49 1.49 0 0 1 0 2.594zM1.337.924a1.486 1.486 0 0 0-.112.568v21.017c0 .217.045.419.124.6l11.155-11.087L1.337.924zm12.207 10.065l3.258-3.238L3.45.195a1.466 1.466 0 0 0-.946-.179l11.04 10.973zm0 2.067l-11 10.933c.298.036.612-.016.906-.183l13.324-7.54-3.23-3.21z" />
+    </svg>
+  )
+}
+
 function PublicFooter({ onNavigate }: { onNavigate: (path: string) => void }) {
   const { t } = useTranslation('common')
   return (
@@ -329,6 +402,9 @@ function PublicFooter({ onNavigate }: { onNavigate: (path: string) => void }) {
           <span className="h-5 w-px bg-border" aria-hidden="true" />
           <a className="inline-flex items-center text-[#414958] no-underline hover:text-primary focus-visible:outline-3 focus-visible:outline-[#a9c3ff] focus-visible:outline-offset-[3px] dark:text-[oklch(0.865_0.01_264.5)]" href={GITHUB_REPO_URL} target="_blank" rel="noreferrer" aria-label="GitHub">
             <GithubIcon />
+          </a>
+          <a className="inline-flex items-center text-[#414958] no-underline hover:text-primary focus-visible:outline-3 focus-visible:outline-[#a9c3ff] focus-visible:outline-offset-[3px] dark:text-[oklch(0.865_0.01_264.5)]" href={DISCORD_URL} target="_blank" rel="noreferrer" aria-label="Discord">
+            <DiscordIcon />
           </a>
         </div>
         <nav className="flex items-center gap-7" aria-label="Legal">
@@ -425,6 +501,7 @@ export default function Landing({ user, onNavigate, onAppearanceChange }: { user
           </section>
         </main>
         <AiCall />
+        <AppDownload />
         <Pricing user={user} onNavigate={onNavigate} />
         <Faq />
         <PublicFooter onNavigate={onNavigate} />
