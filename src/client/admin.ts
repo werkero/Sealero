@@ -42,6 +42,13 @@ export interface AdminClientOptions {
    * (standalone / test use) and keeps the token in `refreshedToken`.
    */
   refreshAccessToken?: (signal?: AbortSignal) => Promise<string>
+  /**
+   * Called when a token refresh fails with 401, i.e. the refresh token is
+   * invalid or expired and the session is dead. The host should send the
+   * user back to login. Not called for network/abort failures, where the
+   * session may still be alive and the request can be retried.
+   */
+  onSessionExpired?: () => void
   fetcher?: typeof fetch
 }
 
@@ -153,14 +160,20 @@ export function createAdminClient(options: AdminClientOptions = {}): AdminClient
    * way); its message is preserved for diagnosis.
    */
   async function refreshSharedOrLocal(signal?: AbortSignal): Promise<string> {
-    if (options.refreshAccessToken) {
-      try {
+    try {
+      if (options.refreshAccessToken) {
         return await options.refreshAccessToken(signal)
-      } catch (error) {
-        throw new AdminApiError('unauthorized', 401, error instanceof Error ? error.message : undefined)
       }
+      return await refreshAccessToken(signal)
+    } catch (error) {
+      // A 401 here means the refresh token itself was rejected, so the
+      // session is dead. Anything else (network, abort, 5xx) leaves the
+      // session alone and only surfaces as a load error.
+      const status = (error as { status?: unknown } | null)?.status
+      if (status === 401) options.onSessionExpired?.()
+      if (error instanceof AdminApiError) throw error
+      throw new AdminApiError('unauthorized', 401, error instanceof Error ? error.message : undefined)
     }
-    return refreshAccessToken(signal)
   }
 
   /** One authenticated request; on 401, refresh once and retry once. */

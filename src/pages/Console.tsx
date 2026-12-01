@@ -175,7 +175,10 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
   const [section, setSection] = useState<AdminSection>('overview')
   const [userDetailBack, setUserDetailBack] = useState<(() => void) | null>(null)
   const sections: AdminSection[] = ['overview', 'users', 'roles', 'settings', 'audit']
-  const adminClient: AdminClient = useMemo(() => createAdminClient({ getAccessToken, refreshAccessToken }), [getAccessToken, refreshAccessToken])
+  const adminClient: AdminClient = useMemo(
+    () => createAdminClient({ getAccessToken, refreshAccessToken, onSessionExpired: onLogout }),
+    [getAccessToken, refreshAccessToken, onLogout],
+  )
 
   const [myPermissions, setMyPermissions] = useState<readonly string[] | null>(null)
 
