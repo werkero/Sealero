@@ -184,11 +184,13 @@ export function VaultList({ user, items, isAdmin, autoLockMinutes, onNavigate, o
                         <Star size={16} className={item.favorite ? 'fill-current' : undefined} aria-hidden="true" />
                       </Button>
                     </span>
-                    <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <Badge variant="secondary" className="max-w-full truncate rounded-full px-2.5 py-1 text-xs font-medium">{item.category}</Badge>
-                      {item.tags.slice(0, 2).map((tag) => <Badge key={tag} variant="secondary" className="max-w-[90px] truncate rounded-full px-2.5 py-1 text-xs font-medium">{tag}</Badge>)}
-                      {item.tags.length > 2 ? <Badge variant="secondary" className="rounded-full px-2.5 py-1 text-xs font-medium">+{item.tags.length - 2}</Badge> : null}
-                    </span>
+                    {(item.category.trim() !== '' || item.tags.length > 0) && (
+                      <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {item.category.trim() !== '' ? <Badge variant="secondary" className="max-w-full truncate rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{item.category}</Badge> : null}
+                        {item.tags.slice(0, 2).map((tag) => <Badge key={tag} variant="secondary" className="max-w-[90px] truncate rounded-full px-2.5 py-1 text-xs font-medium">{tag}</Badge>)}
+                        {item.tags.length > 2 ? <Badge variant="secondary" className="rounded-full px-2.5 py-1 text-xs font-medium">+{item.tags.length - 2}</Badge> : null}
+                      </span>
+                    )}
                   </span>
                   <span className="group/options flex shrink-0 items-center gap-1">
                     <Tooltip>

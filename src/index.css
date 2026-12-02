@@ -152,4 +152,12 @@
   ::selection {
     @apply bg-primary/10 text-primary;
   }
+
+  /* Hide the browser's native password reveal/clear buttons (Edge) so only
+     the app's own eye toggle shows. Without this, Edge renders its own eye
+     next to ours and the field shows two eyes. */
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none;
+  }
 }
