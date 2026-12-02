@@ -3,7 +3,7 @@
   "accountTitle": "账户",
   "appearanceTitle": "外观",
   "autoLockTitle": "自动锁定",
-  "backupTitle": "备份",
+  "backupTitle": "备份与导入",
   "devicesTitle": "设备",
   "devices": {
     "currentDevice": "本设备",
@@ -68,7 +68,6 @@
   "deleteAccountConfirm": "确认删除账号",
   "deleteAccountDeleting": "正在删除…",
   "notificationsTitle": "通知设置",
-  "notificationsDescription": "选择要在保险库铃铛里显示的公告。关闭总开关后不再显示任何公告。",
   "notificationsLoadFailed": "加载通知设置失败",
   "notificationsSaveFailed": "保存通知设置失败",
   "notifyAnnouncements": "接收公告通知",
@@ -77,5 +76,7 @@
   "notify_maintenance": "维护通知",
   "notify_email": "邮箱通知",
   "notifyEmailDescription": "发布公告时，同时发送一封邮件到你的邮箱。",
-  "notificationsLoading": "加载中"
+  "notificationsLoading": "加载中",
+  "avatarTitle": "头像",
+  "emailTitle": "邮箱"
 }

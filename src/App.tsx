@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Toaster, toast } from 'sonner'
-import { Archive, Bell, Check, ChevronLeft, ChevronUp, Copy, Eye, EyeOff, Languages, LayoutGrid, Lock, LogOut, PanelLeft, Search, Settings, Shield, ShieldCheck, Smartphone, Sparkles, Star, Sun, Upload, User, X } from 'lucide-react'
+import { Archive, Bell, Check, ChevronLeft, ChevronUp, Copy, Eye, EyeOff, Languages, LayoutGrid, Lock, LogOut, PanelLeft, Search, Settings, Shield, ShieldCheck, Smartphone, Sparkles, Star, Sun, User, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom'
 import { Brand } from './components/Brand'
@@ -233,18 +233,26 @@ function SettingsSidebarNav({ user, onNavigate, onSearchOpen, activeItem }: {
   activeItem?: string
 }) {
   const { t } = useTranslation(['common', 'vault', 'settings', 'backup'])
+  const location = useLocation()
   /** The active item follows the page (activeItem) and falls back to the account section on the Settings page itself. Deriving it (instead of useState) matters because this sidebar stays mounted while the user moves between the settings sub-pages, so an initial value would go stale. */
   const activeId = activeItem ?? 'settings-account-title'
   const sections = [
     { id: 'settings-account-title', icon: User, label: t('settings:accountTitle') },
     { id: 'notifications', icon: Bell, label: t('settings:notificationsTitle'), path: `/users/${user.id}/notifications` },
     { id: 'devices', icon: Smartphone, label: t('settings:devicesTitle'), path: `/users/${user.id}/devices` },
-    { id: 'import', icon: Upload, label: t('backup:importTitle'), path: `/users/${user.id}/import` },
     { id: 'backup', icon: Archive, label: t('settings:backupTitle'), path: `/users/${user.id}/backup` },
   ]
   const onSectionClick = (section: { id: string; path?: string }) => {
     if (section.path) {
       onNavigate(section.path)
+      return
+    }
+    // The account section only exists on the settings page itself. From a
+    // sub-page (devices/backup/notifications) there is nothing to
+    // scroll to, so navigate back to the settings page instead of doing
+    // nothing. The account card is the first section there.
+    if (location.pathname !== `/users/${user.id}/settings`) {
+      onNavigate(`/users/${user.id}/settings`)
       return
     }
     document.getElementById(section.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })

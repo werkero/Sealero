@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { VaultItem, VaultItemInput, VaultListItem } from '../client/contracts'
-import { getImportFileModifiedAt, parseImportText, type ImportedVaultEntry, type ParsedImportFile } from '../features/settings/backup-local'
-import { Badge } from '../components/ui/badge'
-import { Button } from '../components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog'
+import type { VaultItem, VaultItemInput, VaultListItem } from '../../client/contracts'
+import { getImportFileModifiedAt, parseImportText, type ImportedVaultEntry, type ParsedImportFile } from './backup-local'
+import { Badge } from '../../components/ui/badge'
+import { Button } from '../../components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/ui/dialog'
 
 type ImportMatch = { entry: ImportedVaultEntry; kind: 'new' | 'same' | 'changed'; matchedName?: string; matchedId?: string }
 type ImportChoice = 'update' | 'keep-both' | 'skip'
@@ -51,7 +51,12 @@ function toVaultItemInput(entry: ImportedVaultEntry): VaultItemInput {
   }
 }
 
-export function ImportPage({ items, loadItem, onCreateItem, onUpdateItem }: {
+/**
+ * Import section of the Backup page. Imports CSV and Bitwarden JSON exports
+ * into the vault (local parse, duplicate preview, per-row choice). Moved here
+ * from the standalone /import page (Tai 2026-12-02: merge import into backup).
+ */
+export function ImportSection({ items, loadItem, onCreateItem, onUpdateItem }: {
   items: VaultListItem[]
   /** Loads a full decrypted item (used to compare imported entries against existing ones). */
   loadItem: (itemId: string) => Promise<VaultItem>
@@ -187,7 +192,7 @@ export function ImportPage({ items, loadItem, onCreateItem, onUpdateItem }: {
   }
 
   return (
-    <div className="w-full space-y-6 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
+    <>
       <Card aria-labelledby="settings-import-title">
         <CardHeader>
           <CardTitle id="settings-import-title" className="scroll-mt-16 text-lg tracking-tight">{t('backup:importTitle')}</CardTitle>
@@ -241,6 +246,6 @@ export function ImportPage({ items, loadItem, onCreateItem, onUpdateItem }: {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   )
 }

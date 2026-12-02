@@ -131,6 +131,23 @@ export interface VaultClient {
   verifyEmail(email: string, code: string, signal?: AbortSignal): Promise<void>
   resendVerification(email: string, signal?: AbortSignal): Promise<void>
   /**
+   * Sends a password-reset code to the email (POST /v1/auth/forgot-password,
+   * System Design §5.1). The response is generic by design (anti-enumeration):
+   * it reveals neither whether the email is registered nor whether recovery is
+   * on, except for the explicit `password_recovery_disabled` and `rate_limited`
+   * errors. The code is valid for 30 minutes; re-sending within 60 seconds is
+   * ignored by the server.
+   */
+  forgotPassword(email: string, signal?: AbortSignal): Promise<void>
+  /**
+   * Resets the login password with the emailed code (POST /v1/auth/reset-password,
+   * System Design §5.1). On success the server revokes all devices, refresh
+   * tokens and OAuth authorizations, so the user must sign in again everywhere.
+   * Throws `invalid_auth_code` when the code is wrong or expired, and
+   * `password_recovery_disabled` when recovery is off.
+   */
+  resetPassword(email: string, code: string, newLoginPassword: string, signal?: AbortSignal): Promise<void>
+  /**
    * Reads the public `policy_version` from GET /v1/health (System Design
    * §5.1). The client needs it to submit consent before uploading the
    * vault key at registration.

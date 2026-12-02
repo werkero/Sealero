@@ -116,20 +116,43 @@ export function SettingsPage({ user, onRequestDeleteCode, onDeleteAccount, onLog
     <div className="w-full space-y-6 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
       <Card aria-labelledby="settings-account-title">
         <CardHeader>
-          <CardTitle id="settings-account-title" className="scroll-mt-16 text-lg tracking-tight">{t('settings:accountTitle')}</CardTitle>
+          <CardTitle id="settings-account-title" className="scroll-mt-16 text-lg tracking-tight">{t('settings:accountId')}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="break-all text-sm font-medium">{user.id}</p>
+        </CardContent>
+      </Card>
+
+      <Card aria-labelledby="settings-avatar-title">
+        <CardHeader>
+          <CardTitle id="settings-avatar-title" className="scroll-mt-16 text-lg tracking-tight">{t('settings:avatarTitle')}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center gap-3">
-            <UserAvatar displayName={user.display_name} avatarUrl={user.avatar_url} email={user.email} className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-primary text-sm font-semibold text-primary-foreground" />
-            <strong className="min-w-0 flex-1 truncate text-sm font-medium">{user.email}</strong>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1.5"><span className="text-sm font-medium">{t('settings:displayName')}</span><Input value={profileDisplayName} placeholder={user.email} maxLength={64} onChange={(event) => setProfileDisplayName(event.target.value)} /></label>
-            <label className="grid gap-1.5"><span className="text-sm font-medium">{t('settings:avatarUrl')}</span><Input value={profileAvatarUrl} placeholder="https://" onChange={(event) => setProfileAvatarUrl(event.target.value)} /></label>
-          </div>
+          <UserAvatar displayName={user.display_name} avatarUrl={user.avatar_url} email={user.email} className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-full bg-primary text-lg font-semibold text-primary-foreground" />
+          <label className="grid gap-1.5"><span className="text-sm font-medium">{t('settings:avatarUrl')}</span><Input value={profileAvatarUrl} placeholder="https://" onChange={(event) => setProfileAvatarUrl(event.target.value)} /></label>
           {profileError ? <p className="text-sm font-medium text-destructive" role="alert">{t(profileError)}</p> : null}
         </CardContent>
-        <CardFooter className="border-t"><small className="block min-w-0 flex-1 truncate text-xs text-muted-foreground">{t('settings:accountId')} · {user.id}</small><Button type="button" className="ml-auto" disabled={profileBusy || !profileChanged} onClick={() => void saveProfile()}>{t('settings:save')}</Button></CardFooter>
+        <CardFooter className="border-t"><Button type="button" className="ml-auto" disabled={profileBusy || !profileChanged} onClick={() => void saveProfile()}>{t('settings:save')}</Button></CardFooter>
+      </Card>
+
+      <Card aria-labelledby="settings-display-name-title">
+        <CardHeader>
+          <CardTitle id="settings-display-name-title" className="scroll-mt-16 text-lg tracking-tight">{t('settings:displayName')}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <Input value={profileDisplayName} placeholder={user.email} maxLength={64} aria-label={t('settings:displayName')} onChange={(event) => setProfileDisplayName(event.target.value)} />
+          {profileError ? <p className="text-sm font-medium text-destructive" role="alert">{t(profileError)}</p> : null}
+        </CardContent>
+        <CardFooter className="border-t"><Button type="button" className="ml-auto" disabled={profileBusy || !profileChanged} onClick={() => void saveProfile()}>{t('settings:save')}</Button></CardFooter>
+      </Card>
+
+      <Card aria-labelledby="settings-email-title">
+        <CardHeader>
+          <CardTitle id="settings-email-title" className="scroll-mt-16 text-lg tracking-tight">{t('settings:emailTitle')}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="break-all text-sm font-medium">{user.email}</p>
+        </CardContent>
       </Card>
 
       <Card aria-labelledby="settings-server-title">

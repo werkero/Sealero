@@ -92,7 +92,7 @@ const DEFAULT_AUTO_LOCK_MINUTES = 15;
 
 export class AuthServiceError extends Error {
   constructor(
-    readonly status: 400 | 401 | 403 | 429,
+    readonly status: 400 | 401 | 403 | 409 | 429,
     readonly code: string,
     message: string,
     /**
@@ -398,6 +398,15 @@ export class AuthService {
           // the first user is the admin even on deployments with verification
           // off. A duplicate email inserts nothing, so no roles are granted.
           await transaction.grantRegistrationRoles(userId, now);
+        } else {
+          // Duplicate email: if the existing account is already verified,
+          // tell the caller so the client can show an "already registered"
+          // notice and guide them to sign in. An unverified duplicate keeps
+          // the uniform generic response (no code is sent).
+          const existing = await transaction.findUserByEmailForUpdate(email);
+          if (existing !== null && existing.emailVerifiedAt !== null) {
+            throw new AuthServiceError(409, 'email_already_registered', 'This email is already registered.');
+          }
         }
         if (!userId || !requireVerification) return;
         const verification = await this.createCodeWithinTransaction(transaction, email, 'verify', now);

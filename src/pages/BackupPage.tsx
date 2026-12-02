@@ -1,16 +1,17 @@
 import { useCallback, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { VaultIdentity, VaultItem, VaultListItem } from '../client/contracts'
+import type { VaultIdentity, VaultItem, VaultItemInput, VaultListItem } from '../client/contracts'
 import { inspectBackupContainer, type BackupContainerSummary } from '../features/settings/backup-local'
 import { backupFilename } from '../features/settings/cloud-backup'
 import { CloudBackupPanel } from '../features/settings/CloudBackupPanel'
+import { ImportSection } from '../features/settings/ImportSection'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '../components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { Input } from '../components/ui/input'
 
-export function BackupPage({ user, items, loadItem, onExportBackup, onExportBackupFull }: {
+export function BackupPage({ user, items, loadItem, onExportBackup, onExportBackupFull, onImportCreateItem, onImportUpdateItem }: {
   user: VaultIdentity
   items: VaultListItem[]
   /** Loads a full decrypted item (needed for the plaintext backup, which includes passwords). */
@@ -19,6 +20,9 @@ export function BackupPage({ user, items, loadItem, onExportBackup, onExportBack
   onExportBackup: () => Promise<Uint8Array | null>
   /** Full v3 container (KEK + recovery-key wrappings) for manual export. */
   onExportBackupFull: (masterPassword: string, recoveryKey: string) => Promise<Uint8Array>
+  /** Creates an item without navigating (import only). */
+  onImportCreateItem: (input: VaultItemInput) => Promise<VaultItem | null>
+  onImportUpdateItem: (itemId: string, input: VaultItemInput) => Promise<VaultItem | null>
 }) {
   const { t } = useTranslation(['settings', 'backup', 'vault', 'common'])
   const [backupSummary, setBackupSummary] = useState<BackupContainerSummary | null>(null)
@@ -203,6 +207,8 @@ export function BackupPage({ user, items, loadItem, onExportBackup, onExportBack
           </div>
         </DialogContent>
       </Dialog>
+
+      <ImportSection items={items} loadItem={loadItem} onCreateItem={onImportCreateItem} onUpdateItem={onImportUpdateItem} />
 
       <Card aria-labelledby="settings-cloud-title">
         <CardHeader>

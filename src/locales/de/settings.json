@@ -3,7 +3,7 @@
   "accountTitle": "Konto",
   "appearanceTitle": "Darstellung",
   "autoLockTitle": "Automatische Sperre",
-  "backupTitle": "Backup",
+  "backupTitle": "Backup & Import",
   "devicesTitle": "Geräte",
   "devices": {
     "currentDevice": "Dieses Gerät",
@@ -68,7 +68,6 @@
   "deleteAccountConfirm": "Konto endgültig löschen",
   "deleteAccountDeleting": "Wird gelöscht…",
   "notificationsTitle": "Benachrichtigungseinstellungen",
-  "notificationsDescription": "Wählen Sie, welche Ankündigungen in der Tresor-Glocke angezeigt werden. Ist der Hauptschalter aus, werden keine Ankündigungen angezeigt.",
   "notificationsLoadFailed": "Benachrichtigungseinstellungen konnten nicht geladen werden",
   "notificationsSaveFailed": "Benachrichtigungseinstellungen konnten nicht gespeichert werden",
   "notifyAnnouncements": "Ankündigungsbenachrichtigungen erhalten",
@@ -77,5 +76,7 @@
   "notify_maintenance": "Wartungsbenachrichtigungen",
   "notify_email": "E-Mail-Benachrichtigung",
   "notifyEmailDescription": "Beim Veröffentlichen einer Ankündigung zusätzlich eine E-Mail an deine E-Mail-Adresse senden.",
-  "notificationsLoading": "Wird geladen"
+  "notificationsLoading": "Wird geladen",
+  "avatarTitle": "Avatar",
+  "emailTitle": "E-Mail"
 }

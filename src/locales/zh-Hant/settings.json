@@ -3,7 +3,7 @@
   "accountTitle": "帳戶",
   "appearanceTitle": "外觀",
   "autoLockTitle": "自動鎖定",
-  "backupTitle": "備份",
+  "backupTitle": "備份與匯入",
   "devicesTitle": "裝置",
   "devices": {
     "currentDevice": "本裝置",
@@ -68,7 +68,6 @@
   "deleteAccountConfirm": "確認刪除帳號",
   "deleteAccountDeleting": "正在刪除…",
   "notificationsTitle": "通知設定",
-  "notificationsDescription": "選擇要在保險庫鈴鐺裡顯示的公告。關閉總開關後不再顯示任何公告。",
   "notificationsLoadFailed": "載入通知設定失敗",
   "notificationsSaveFailed": "儲存通知設定失敗",
   "notifyAnnouncements": "接收公告通知",
@@ -77,5 +76,7 @@
   "notify_maintenance": "維護通知",
   "notify_email": "電郵通知",
   "notifyEmailDescription": "發佈公告時，同時傳送一封電郵到你的信箱。",
-  "notificationsLoading": "載入中"
+  "notificationsLoading": "載入中",
+  "avatarTitle": "頭像",
+  "emailTitle": "郵箱"
 }

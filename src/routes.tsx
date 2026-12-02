@@ -7,7 +7,6 @@ import { PasswordGeneratorPage, PasswordHealthDashboard } from './features/passw
 import { SettingsPage } from './features/settings/SettingsPage'
 import { DevicesPage } from './pages/DevicesPage'
 import { BackupPage } from './pages/BackupPage'
-import { ImportPage } from './pages/ImportPage'
 import { DetailLoading } from './components/DetailLoading'
 import Landing from './pages/Landing'
 import { LegalPage } from './pages/Legal'
@@ -18,12 +17,13 @@ import { ItemDetail } from './pages/ItemDetail'
 import { Login } from './pages/Login'
 import { NotFound } from './pages/NotFound'
 import { Register } from './pages/Register'
+import { ForgotPassword } from './pages/ForgotPassword'
 import { Unlock } from './pages/Unlock'
 import { VaultSetup } from './pages/VaultSetup'
 import { VaultList } from './pages/VaultList'
 import { NotificationsPage } from './pages/NotificationsPage'
 
-export type RouteScreen = 'vault' | 'unlock' | 'setup' | 'generator' | 'settings' | 'health' | 'confirmations' | 'devices' | 'backup' | 'import' | 'notifications'
+export type RouteScreen = 'vault' | 'unlock' | 'setup' | 'generator' | 'settings' | 'health' | 'confirmations' | 'devices' | 'backup' | 'notifications'
 
 export interface RouteMatch {
   userId: string
@@ -58,9 +58,6 @@ function matchProtectedPath(pathname: string): RouteMatch | null {
 
   const backup = matchPath('/users/:userId/backup', pathname)
   if (backup?.params.userId) return { userId: backup.params.userId, itemId: null, screen: 'backup' }
-
-  const importPage = matchPath('/users/:userId/import', pathname)
-  if (importPage?.params.userId) return { userId: importPage.params.userId, itemId: null, screen: 'import' }
 
   const notifications = matchPath('/users/:userId/notifications', pathname)
   if (notifications?.params.userId) return { userId: notifications.params.userId, itemId: null, screen: 'notifications' }
@@ -163,7 +160,7 @@ function AdminRoute(props: AppRoutesProps) {
   return <Console user={user} appearancePreference={appearancePreference} onNavigate={onNavigate} getAccessToken={getAccessToken} refreshAccessToken={refreshAccessToken} currentUserId={user.id} onAppearanceChange={onAppearanceChange} onLogout={onLogout} />
 }
 
-function VaultRoute(props: AppRoutesProps & { screen: 'vault' | 'generator' | 'settings' | 'health' | 'confirmations' | 'devices' | 'backup' | 'import' | 'notifications' }) {
+function VaultRoute(props: AppRoutesProps & { screen: 'vault' | 'generator' | 'settings' | 'health' | 'confirmations' | 'devices' | 'backup' | 'notifications' }) {
   const { userId, itemId } = useParams()
   const { t } = useTranslation(['common', 'vault', 'settings', 'backup'])
   const { user, vaultClient, isUnlocked, isAdmin, items, selectedItem, loadingItemId, detailLoadErrorId, screen, onNavigate, onLogin, onLock, onLogout, onOpenItem, onCreateItem, onUpdateItem, onImportCreateItem, onImportUpdateItem, onDeleteItem, onCopy, loadHealthItem, appearancePreference, onAppearanceChange, onExportBackup, onExportBackupFull, onRequestDeleteCode, onDeleteAccount, getAccessToken, refreshAccessToken, autoLockMinutes, onAutoLockMinutesChange, onUpdateUserProfile } = props
@@ -202,14 +199,7 @@ function VaultRoute(props: AppRoutesProps & { screen: 'vault' | 'generator' | 's
   if (screen === 'backup') {
     return (
       <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" vaultClient={vaultClient} activeNav="none" isAdmin={isAdmin} settingsNav settingsActiveItem="backup" title={t('settings:backupTitle')} onFilterChange={() => onNavigate(`/users/${user.id}`)} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
-        <BackupPage user={user} items={items} loadItem={loadHealthItem} onExportBackup={onExportBackup} onExportBackupFull={onExportBackupFull} />
-      </VaultLayout>
-    )
-  }
-  if (screen === 'import') {
-    return (
-      <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" vaultClient={vaultClient} activeNav="none" isAdmin={isAdmin} settingsNav settingsActiveItem="import" title={t('backup:importTitle')} onFilterChange={() => onNavigate(`/users/${user.id}`)} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
-        <ImportPage items={items} loadItem={loadHealthItem} onCreateItem={onImportCreateItem} onUpdateItem={onImportUpdateItem} />
+        <BackupPage user={user} items={items} loadItem={loadHealthItem} onExportBackup={onExportBackup} onExportBackupFull={onExportBackupFull} onImportCreateItem={onImportCreateItem} onImportUpdateItem={onImportUpdateItem} />
       </VaultLayout>
     )
   }
@@ -250,6 +240,7 @@ export function AppRoutes(props: AppRoutesProps) {
       <Route path="/privacy" element={<LegalPage doc="privacy" onNavigate={onNavigate} onAppearanceChange={onAppearanceChange} />} />
       <Route path="/login" element={<Login onLogin={onLogin} onNavigate={onNavigate} onAppearanceChange={onAppearanceChange} />} />
       <Route path="/register" element={<Register vaultClient={vaultClient} onSessionLogin={onSessionLogin} onNavigate={onNavigate} onAppearanceChange={onAppearanceChange} />} />
+      <Route path="/forgot-password" element={<ForgotPassword vaultClient={vaultClient} onNavigate={onNavigate} onAppearanceChange={onAppearanceChange} />} />
       <Route path="/admin" element={<AdminRoute {...props} />} />
       <Route path="/users/:userId" element={<VaultRoute {...props} screen="vault" />} />
       <Route path="/users/:userId/unlock" element={<UnlockRoute {...props} />} />
@@ -259,7 +250,6 @@ export function AppRoutes(props: AppRoutesProps) {
       <Route path="/users/:userId/settings" element={<VaultRoute {...props} screen="settings" />} />
       <Route path="/users/:userId/devices" element={<VaultRoute {...props} screen="devices" />} />
       <Route path="/users/:userId/backup" element={<VaultRoute {...props} screen="backup" />} />
-      <Route path="/users/:userId/import" element={<VaultRoute {...props} screen="import" />} />
       <Route path="/users/:userId/notifications" element={<VaultRoute {...props} screen="notifications" />} />
       <Route path="/users/:userId/health" element={<VaultRoute {...props} screen="health" />} />
       <Route path="/users/:userId/confirmations" element={<VaultRoute {...props} screen="confirmations" />} />

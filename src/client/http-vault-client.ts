@@ -644,6 +644,36 @@ export function createHttpVaultClient(baseUrl = ''): VaultClient {
       }
     },
 
+    async forgotPassword(email: string, signal?: AbortSignal): Promise<void> {
+      throwIfAborted(signal)
+      const response = await fetch(`${baseUrl}/v1/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        signal,
+        body: JSON.stringify({ email: email.trim() }),
+      })
+      if (!response.ok) {
+        const code = await readErrorCode(response)
+        throw new VaultApiError(code ?? 'forgot_password_failed', response.status)
+      }
+    },
+
+    async resetPassword(email: string, code: string, newLoginPassword: string, signal?: AbortSignal): Promise<void> {
+      throwIfAborted(signal)
+      const response = await fetch(`${baseUrl}/v1/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        signal,
+        body: JSON.stringify({ email: email.trim(), code: code.trim(), new_login_password: newLoginPassword }),
+      })
+      if (!response.ok) {
+        const code = await readErrorCode(response)
+        throw new VaultApiError(code ?? 'reset_password_failed', response.status)
+      }
+    },
+
     async fetchPolicyVersion(signal?: AbortSignal): Promise<string> {
       throwIfAborted(signal)
       const response = await fetch(`${baseUrl}/v1/health`, { method: 'GET', signal })

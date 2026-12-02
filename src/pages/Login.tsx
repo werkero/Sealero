@@ -65,6 +65,9 @@ export function Login({ onLogin, onNavigate, onAppearanceChange }: {
               )}
             </button>
           </div>
+          <div className="flex justify-end">
+            <a className="text-xs font-semibold text-primary no-underline hover:underline focus-visible:outline-3 focus-visible:outline-[#a9c3ff] focus-visible:outline-offset-[3px]" href="/forgot-password" onClick={(event) => { event.preventDefault(); onNavigate('/forgot-password') }}>{t('auth:forgotPassword')}</a>
+          </div>
           {errorKey ? <p className="mt-3 text-xs leading-[1.6] text-[#b3261e] dark:text-[#ff9d94]" role="alert">{t(`auth:${errorKey}`)}</p> : null}
           <Button className="h-12 w-full rounded-[11px]! px-[18px] gap-[14px] font-[620]! text-sm! hover:-translate-y-px" type="submit">{t('auth:loginButton')}</Button>
         </form>

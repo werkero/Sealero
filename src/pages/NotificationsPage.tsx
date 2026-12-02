@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { VaultClient } from '../client/contracts'
 import type { NotificationPreferencesInput } from '../client/types'
 import { Alert, AlertDescription } from '../components/ui/alert'
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
+import { Card, CardContent } from '../components/ui/card'
 import { Switch } from '../components/ui/switch'
 
 type NotificationKey = keyof NotificationPreferencesInput
@@ -18,7 +18,8 @@ const LEVEL_ROWS: readonly { key: NotificationKey; label: string }[] = [
  * Personal notification settings (System Design §5.1). A settings sub-page
  * under /users/:userId/notifications, reached from the vault settings menu
  * and from the notification bell's gear icon. Toggles save immediately;
- * a failed save reverts the toggle and shows the error.
+ * a failed save reverts the toggle and shows the error. Each toggle lives
+ * in its own card.
  */
 export function NotificationsPage({ vaultClient }: { vaultClient: VaultClient }) {
   const { t } = useTranslation('settings')
@@ -67,59 +68,55 @@ export function NotificationsPage({ vaultClient }: { vaultClient: VaultClient })
 
   return (
     <div className="w-full space-y-4 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
-      <Card aria-labelledby="settings-notifications-title">
-        <CardHeader>
-          <CardTitle id="settings-notifications-title" className="scroll-mt-16 text-lg tracking-tight">{t('settings:notificationsTitle')}</CardTitle>
-          <p className="text-sm text-muted-foreground">{t('settings:notificationsDescription')}</p>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {loadError ? (
-            <Alert variant="destructive"><AlertDescription>{t('settings:notificationsLoadFailed')}</AlertDescription></Alert>
-          ) : preferences === null ? (
-            <p className="text-sm text-muted-foreground">{t('settings:notificationsLoading')}</p>
-          ) : (
-            <>
-              <div className="flex items-center justify-between gap-3">
-                <label className="text-sm font-medium" htmlFor="settings-notify_announcements">{t('settings:notifyAnnouncements')}</label>
+      {loadError ? (
+        <Alert variant="destructive"><AlertDescription>{t('settings:notificationsLoadFailed')}</AlertDescription></Alert>
+      ) : preferences === null ? (
+        <p className="text-sm text-muted-foreground">{t('settings:notificationsLoading')}</p>
+      ) : (
+        <>
+          <Card>
+            <CardContent className="flex items-center justify-between gap-3 py-4">
+              <label className="text-sm font-medium" htmlFor="settings-notify_announcements">{t('settings:notifyAnnouncements')}</label>
+              <Switch
+                id="settings-notify_announcements"
+                checked={preferences.notify_announcements}
+                disabled={saving}
+                onCheckedChange={(checked) => void toggle('notify_announcements', checked)}
+              />
+            </CardContent>
+          </Card>
+          {LEVEL_ROWS.map((row) => (
+            <Card key={row.key}>
+              <CardContent className="flex items-center justify-between gap-3 py-4">
+                <label className="text-sm text-muted-foreground" htmlFor={`settings-${row.key}`}>{t(`settings:${row.label}`)}</label>
                 <Switch
-                  id="settings-notify_announcements"
-                  checked={preferences.notify_announcements}
-                  disabled={saving}
-                  onCheckedChange={(checked) => void toggle('notify_announcements', checked)}
+                  id={`settings-${row.key}`}
+                  checked={preferences[row.key]}
+                  disabled={saving || !preferences.notify_announcements}
+                  onCheckedChange={(checked) => void toggle(row.key, checked)}
                 />
+              </CardContent>
+            </Card>
+          ))}
+          <Card>
+            <CardContent className="flex items-center justify-between gap-3 py-4">
+              <div>
+                <label className="text-sm text-muted-foreground" htmlFor="settings-notify_email">{t('settings:notify_email')}</label>
+                <p className="mt-0.5 text-xs text-muted-foreground">{t('settings:notifyEmailDescription')}</p>
               </div>
-              {LEVEL_ROWS.map((row) => (
-                <div key={row.key} className="flex items-center justify-between gap-3">
-                  <label className="text-sm text-muted-foreground" htmlFor={`settings-${row.key}`}>{t(`settings:${row.label}`)}</label>
-                  <Switch
-                    id={`settings-${row.key}`}
-                    checked={preferences[row.key]}
-                    disabled={saving || !preferences.notify_announcements}
-                    onCheckedChange={(checked) => void toggle(row.key, checked)}
-                  />
-                </div>
-              ))}
-              <div className="border-t pt-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <label className="text-sm text-muted-foreground" htmlFor="settings-notify_email">{t('settings:notify_email')}</label>
-                    <p className="mt-0.5 text-xs text-muted-foreground">{t('settings:notifyEmailDescription')}</p>
-                  </div>
-                  <Switch
-                    id="settings-notify_email"
-                    checked={preferences.notify_email}
-                    disabled={saving || !preferences.notify_announcements}
-                    onCheckedChange={(checked) => void toggle('notify_email', checked)}
-                  />
-                </div>
-              </div>
-            </>
-          )}
-          {saveError ? (
-            <Alert variant="destructive"><AlertDescription>{t('settings:notificationsSaveFailed')}</AlertDescription></Alert>
-          ) : null}
-        </CardContent>
-      </Card>
+              <Switch
+                id="settings-notify_email"
+                checked={preferences.notify_email}
+                disabled={saving || !preferences.notify_announcements}
+                onCheckedChange={(checked) => void toggle('notify_email', checked)}
+              />
+            </CardContent>
+          </Card>
+        </>
+      )}
+      {saveError ? (
+        <Alert variant="destructive"><AlertDescription>{t('settings:notificationsSaveFailed')}</AlertDescription></Alert>
+      ) : null}
     </div>
   )
 }

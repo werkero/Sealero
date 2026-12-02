@@ -3,7 +3,7 @@
   "accountTitle": "Account",
   "appearanceTitle": "Appearance",
   "autoLockTitle": "Automatic lock",
-  "backupTitle": "Backup",
+  "backupTitle": "Backup & Import",
   "devicesTitle": "Devices",
   "devices": {
     "currentDevice": "This device",
@@ -68,7 +68,6 @@
   "deleteAccountConfirm": "Delete account",
   "deleteAccountDeleting": "Deleting…",
   "notificationsTitle": "Notification settings",
-  "notificationsDescription": "Choose which announcements appear in the vault bell. Turning the master switch off hides all announcements.",
   "notificationsLoadFailed": "Failed to load notification settings",
   "notificationsSaveFailed": "Failed to save notification settings",
   "notifyAnnouncements": "Receive announcement notifications",
@@ -77,5 +76,7 @@
   "notify_maintenance": "Maintenance notifications",
   "notify_email": "Email notifications",
   "notifyEmailDescription": "Also send an email to your inbox when an announcement is published.",
-  "notificationsLoading": "Loading"
+  "notificationsLoading": "Loading",
+  "avatarTitle": "Avatar",
+  "emailTitle": "Email"
 }

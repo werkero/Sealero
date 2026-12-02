@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
+import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { AuthShell } from '../App'
 import type { VaultClient } from '../client/contracts'
@@ -51,7 +52,13 @@ export function Register({ vaultClient, onSessionLogin, onNavigate, onAppearance
       // Verification off: skip the code step entirely — it must not appear.
       setStep(emailVerificationRequired ? 'verify' : 'master')
     } catch (error) {
-      if (error instanceof VaultApiError && error.code === 'rate_limited') setErrorKey('registerRateLimited')
+      if (error instanceof VaultApiError && error.code === 'email_already_registered') {
+        setErrorKey('registerEmailAlreadyRegistered')
+        toast.error(t('auth:registerEmailAlreadyRegistered'), {
+          action: { label: t('auth:registerEmailAlreadyRegisteredAction'), onClick: () => onNavigate('/login') },
+        })
+      }
+      else if (error instanceof VaultApiError && error.code === 'rate_limited') setErrorKey('registerRateLimited')
       else if (error instanceof VaultApiError && error.code === 'invalid_request') setErrorKey('registerFailed')
       else setErrorKey('registerFailed')
     } finally {
