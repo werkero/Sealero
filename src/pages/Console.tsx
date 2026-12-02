@@ -1415,16 +1415,21 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       ) : (
         <SidebarGroup>
           <SidebarGroupContent>
-            <SidebarMenu>
-              {visibleSections.map((item) => (
-                <SidebarMenuItem key={item}>
-                  <SidebarMenuButton isActive={section === item} tooltip={t(`navigation.${item}`)} onClick={() => { setSection(item); if (item === 'settings') setSettingsView('general') }}>
-                    {item === 'overview' ? <LayoutGrid /> : item === 'users' ? <UsersIcon /> : item === 'roles' ? <Shield /> : item === 'settings' ? <Settings /> : <ScrollText />}
-                    <span>{t(`navigation.${item}`)}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
+            {([['overview'], ['users', 'roles'], ['settings', 'audit']] as AdminSection[][])
+              .map((group) => group.filter((item) => visibleSections.includes(item)))
+              .filter((group) => group.length > 0)
+              .map((group, groupIndex) => (
+                <SidebarMenu key={group[0]} className={groupIndex === 0 ? 'gap-2' : 'mt-3 gap-2'}>
+                  {group.map((item) => (
+                    <SidebarMenuItem key={item}>
+                      <SidebarMenuButton isActive={section === item} tooltip={t(`navigation.${item}`)} onClick={() => { setSection(item); if (item === 'settings') setSettingsView('general') }} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
+                        {item === 'overview' ? <LayoutGrid /> : item === 'users' ? <UsersIcon /> : item === 'roles' ? <Shield /> : item === 'settings' ? <Settings /> : <ScrollText />}
+                        <span>{t(`navigation.${item}`)}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
               ))}
-            </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
       )}

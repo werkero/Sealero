@@ -157,6 +157,13 @@ export function Register({ vaultClient, onSessionLogin, onNavigate, onAppearance
                   onChange={(event) => setConfirmLoginPassword(event.target.value)}
                   required
                 />
+                <button className="absolute top-1/2 right-2 -translate-y-1/2 inline-flex items-center justify-center border-0 bg-transparent p-1.5 text-xs font-[580] text-muted-foreground hover:text-primary cursor-pointer" type="button" onClick={() => setPasswordVisible((visible) => !visible)} aria-label={passwordVisible ? t('common:hide') : t('common:show')}>
+                  {passwordVisible ? (
+                    <EyeOff size={18} aria-hidden="true" />
+                  ) : (
+                    <Eye size={18} aria-hidden="true" />
+                  )}
+                </button>
               </div>
               <div className="flex items-start gap-2.5">
                 <Checkbox
