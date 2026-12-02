@@ -1,5 +1,14 @@
 import type {
+  AdminAnnouncementCreateInput,
+  AdminAnnouncementDetail,
+  AdminAnnouncementListResponse,
+  AdminAnnouncementUpdateInput,
   AdminAuditResponse,
+  AdminErrorLogDetail,
+  AdminErrorLogListResponse,
+  AdminHealthResponse,
+  AdminJobRunsResponse,
+  AdminJobsResponse,
   AdminMyPermissionsResponse,
   AdminOverviewResponse,
   AdminOverviewTrendResponse,
@@ -9,6 +18,11 @@ import type {
   AdminRoleResponse,
   AdminRoleUpdateInput,
   AdminRolesResponse,
+  AdminSecurityAlertsResponse,
+  AdminSecurityDevicesResponse,
+  AdminSecurityLoginsResponse,
+  AdminSecurityOverviewResponse,
+  AdminSecurityTrendResponse,
   AdminSettingsResponse,
   AdminSettingsUpdate,
   AdminUserDetailResponse,
@@ -71,12 +85,70 @@ export interface AdminUserListQuery {
   limit?: number
 }
 
+export interface AdminSecurityAlertListQuery {
+  cursor?: string | null
+  limit?: number
+}
+
+export interface AdminSecurityLoginListQuery {
+  search?: string
+  result?: 'all' | 'success' | 'failed'
+  from?: string
+  to?: string
+  cursor?: string | null
+  limit?: number
+}
+
+export interface AdminSecurityDeviceListQuery {
+  search?: string
+  cursor?: string | null
+  limit?: number
+}
+
+export interface AdminJobRunListQuery {
+  cursor?: string | null
+  limit?: number
+}
+
+export interface AdminErrorLogListQuery {
+  status?: 'all' | 'open' | 'resolved'
+  level?: 'all' | 'error' | 'warning'
+  search?: string | null
+  cursor?: string | null
+  limit?: number
+}
+
+export interface AdminAnnouncementListQuery {
+  status?: 'all' | 'draft' | 'published' | 'archived'
+  cursor?: string | null
+  limit?: number
+}
+
 export interface AdminClient {
   getOverview(signal?: AbortSignal): Promise<AdminOverviewResponse>
   getOverviewTrend(days: number, signal?: AbortSignal): Promise<AdminOverviewTrendResponse>
   getSettings(signal?: AbortSignal): Promise<AdminSettingsResponse>
   updateSettings(updates: AdminSettingsUpdate, signal?: AbortSignal): Promise<AdminSettingsResponse>
   listAudit(query: AdminAuditListQuery, signal?: AbortSignal): Promise<AdminAuditResponse>
+  getSecurityOverview(signal?: AbortSignal): Promise<AdminSecurityOverviewResponse>
+  getSecurityTrend(days: number, signal?: AbortSignal): Promise<AdminSecurityTrendResponse>
+  listSecurityAlerts(query: AdminSecurityAlertListQuery, signal?: AbortSignal): Promise<AdminSecurityAlertsResponse>
+  listSecurityLogins(query: AdminSecurityLoginListQuery, signal?: AbortSignal): Promise<AdminSecurityLoginsResponse>
+  listSecurityDevices(query: AdminSecurityDeviceListQuery, signal?: AbortSignal): Promise<AdminSecurityDevicesResponse>
+  getHealth(signal?: AbortSignal): Promise<AdminHealthResponse>
+  listJobs(signal?: AbortSignal): Promise<AdminJobsResponse>
+  listJobRuns(jobName: string, query: AdminJobRunListQuery, signal?: AbortSignal): Promise<AdminJobRunsResponse>
+  listErrorLogs(query: AdminErrorLogListQuery, signal?: AbortSignal): Promise<AdminErrorLogListResponse>
+  getErrorLog(id: string, signal?: AbortSignal): Promise<{ error: AdminErrorLogDetail }>
+  resolveErrorLog(id: string, signal?: AbortSignal): Promise<{ error: AdminErrorLogDetail }>
+  reopenErrorLog(id: string, signal?: AbortSignal): Promise<{ error: AdminErrorLogDetail }>
+  listAnnouncements(query: AdminAnnouncementListQuery, signal?: AbortSignal): Promise<AdminAnnouncementListResponse>
+  getAnnouncement(id: string, signal?: AbortSignal): Promise<{ announcement: AdminAnnouncementDetail }>
+  createAnnouncement(input: AdminAnnouncementCreateInput, signal?: AbortSignal): Promise<{ announcement: AdminAnnouncementDetail }>
+  updateAnnouncement(id: string, input: AdminAnnouncementUpdateInput, signal?: AbortSignal): Promise<{ announcement: AdminAnnouncementDetail }>
+  publishAnnouncement(id: string, signal?: AbortSignal): Promise<{ announcement: AdminAnnouncementDetail }>
+  unpublishAnnouncement(id: string, signal?: AbortSignal): Promise<{ announcement: AdminAnnouncementDetail }>
+  archiveAnnouncement(id: string, signal?: AbortSignal): Promise<{ announcement: AdminAnnouncementDetail }>
   listUsers(query: AdminUserListQuery, signal?: AbortSignal): Promise<UsersResponse>
   getUserDetail(userId: string, loginCursor?: string | null, loginLimit?: number, signal?: AbortSignal): Promise<AdminUserDetailResponse>
   disableUser(userId: string, signal?: AbortSignal): Promise<void>
@@ -234,6 +306,117 @@ export function createAdminClient(options: AdminClientOptions = {}): AdminClient
         cursor: query.cursor ?? undefined,
         limit: query.limit === undefined ? undefined : String(query.limit),
       }), { method: 'GET' }, signal)
+    },
+
+    getSecurityOverview(signal) {
+      return request<AdminSecurityOverviewResponse>('/v1/admin/security/overview', { method: 'GET' }, signal)
+    },
+
+    getSecurityTrend(days, signal) {
+      return request<AdminSecurityTrendResponse>(withQuery('/v1/admin/security/trend', { days: String(days) }), { method: 'GET' }, signal)
+    },
+
+    listSecurityAlerts(query, signal) {
+      return request<AdminSecurityAlertsResponse>(withQuery('/v1/admin/security/alerts', {
+        cursor: query.cursor ?? undefined,
+        limit: query.limit === undefined ? undefined : String(query.limit),
+      }), { method: 'GET' }, signal)
+    },
+
+    listSecurityLogins(query, signal) {
+      return request<AdminSecurityLoginsResponse>(withQuery('/v1/admin/security/logins', {
+        search: query.search?.trim() || undefined,
+        result: query.result,
+        from: query.from,
+        to: query.to,
+        cursor: query.cursor ?? undefined,
+        limit: query.limit === undefined ? undefined : String(query.limit),
+      }), { method: 'GET' }, signal)
+    },
+
+    listSecurityDevices(query, signal) {
+      return request<AdminSecurityDevicesResponse>(withQuery('/v1/admin/security/devices', {
+        search: query.search?.trim() || undefined,
+        cursor: query.cursor ?? undefined,
+        limit: query.limit === undefined ? undefined : String(query.limit),
+      }), { method: 'GET' }, signal)
+    },
+
+    getHealth(signal) {
+      return request<AdminHealthResponse>('/v1/admin/health', { method: 'GET' }, signal)
+    },
+
+    listJobs(signal) {
+      return request<AdminJobsResponse>('/v1/admin/jobs', { method: 'GET' }, signal)
+    },
+
+    listJobRuns(jobName, query, signal) {
+      return request<AdminJobRunsResponse>(withQuery(`/v1/admin/jobs/${encodeURIComponent(jobName)}/runs`, {
+        cursor: query.cursor ?? undefined,
+        limit: query.limit === undefined ? undefined : String(query.limit),
+      }), { method: 'GET' }, signal)
+    },
+
+    listErrorLogs(query, signal) {
+      return request<AdminErrorLogListResponse>(withQuery('/v1/admin/errors', {
+        status: query.status,
+        level: query.level,
+        search: query.search?.trim() || undefined,
+        cursor: query.cursor ?? undefined,
+        limit: query.limit === undefined ? undefined : String(query.limit),
+      }), { method: 'GET' }, signal)
+    },
+
+    getErrorLog(id, signal) {
+      return request<{ error: AdminErrorLogDetail }>(`/v1/admin/errors/${encodeURIComponent(id)}`, { method: 'GET' }, signal)
+    },
+
+    resolveErrorLog(id, signal) {
+      return request<{ error: AdminErrorLogDetail }>(`/v1/admin/errors/${encodeURIComponent(id)}/resolve`, { method: 'POST' }, signal)
+    },
+
+    reopenErrorLog(id, signal) {
+      return request<{ error: AdminErrorLogDetail }>(`/v1/admin/errors/${encodeURIComponent(id)}/reopen`, { method: 'POST' }, signal)
+    },
+
+    listAnnouncements(query, signal) {
+      return request<AdminAnnouncementListResponse>(withQuery('/v1/admin/announcements', {
+        status: query.status,
+        cursor: query.cursor ?? undefined,
+        limit: query.limit === undefined ? undefined : String(query.limit),
+      }), { method: 'GET' }, signal)
+    },
+
+    getAnnouncement(id, signal) {
+      return request<{ announcement: AdminAnnouncementDetail }>(`/v1/admin/announcements/${encodeURIComponent(id)}`, { method: 'GET' }, signal)
+    },
+
+    createAnnouncement(input, signal) {
+      return request<{ announcement: AdminAnnouncementDetail }>('/v1/admin/announcements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      }, signal)
+    },
+
+    updateAnnouncement(id, input, signal) {
+      return request<{ announcement: AdminAnnouncementDetail }>(`/v1/admin/announcements/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      }, signal)
+    },
+
+    publishAnnouncement(id, signal) {
+      return request<{ announcement: AdminAnnouncementDetail }>(`/v1/admin/announcements/${encodeURIComponent(id)}/publish`, { method: 'POST' }, signal)
+    },
+
+    unpublishAnnouncement(id, signal) {
+      return request<{ announcement: AdminAnnouncementDetail }>(`/v1/admin/announcements/${encodeURIComponent(id)}/unpublish`, { method: 'POST' }, signal)
+    },
+
+    archiveAnnouncement(id, signal) {
+      return request<{ announcement: AdminAnnouncementDetail }>(`/v1/admin/announcements/${encodeURIComponent(id)}/archive`, { method: 'POST' }, signal)
     },
 
     listUsers(query, signal) {

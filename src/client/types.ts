@@ -5,6 +5,35 @@ export interface VaultIdentity {
   avatar_url: string | null
 }
 
+/** One unread published announcement, as shown in the vault notification bell. */
+export interface UserAnnouncement {
+  id: string
+  title: string
+  body: string
+  level: 'info' | 'warning' | 'maintenance'
+  published_at: string
+  expires_at: string | null
+}
+
+/** One user's preference row (GET/PUT /v1/user/preferences, System Design §5.1). */
+export interface UserPreferences {
+  auto_lock_minutes: number
+  notify_announcements: boolean
+  notify_info: boolean
+  notify_warning: boolean
+  notify_maintenance: boolean
+  notify_email: boolean
+}
+
+/** Notification flags sent to PUT /v1/user/preferences; all five are required. */
+export interface NotificationPreferencesInput {
+  notify_announcements: boolean
+  notify_info: boolean
+  notify_warning: boolean
+  notify_maintenance: boolean
+  notify_email: boolean
+}
+
 export interface RecoveryCode {
   id: string
   value: string

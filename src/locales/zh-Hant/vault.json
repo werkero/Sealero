@@ -176,5 +176,16 @@
     "deniedMessage": "已拒絕，連接器拿不到該條目。",
     "actionFailed": "操作失敗，請重試。"
   },
-  "lockVault": "鎖定保險庫"
+  "lockVault": "鎖定保險庫",
+  "notifications": {
+    "title": "通知",
+    "empty": "暫無通知",
+    "dismiss": "標記為已讀",
+    "unreadCount": "{{count}} 則未讀",
+    "loading": "載入中…",
+    "inbox": "收件箱",
+    "read": "已讀",
+    "emptyRead": "暫無已讀通知",
+    "settings": "通知設定"
+  }
 }

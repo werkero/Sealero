@@ -159,8 +159,6 @@ export interface AdminOverview {
   readonly total_users: number;
   readonly today_new_users: number;
   readonly today_active_users: number;
-  readonly total_devices: number;
-  readonly db_connections: number;
   readonly tombstone_cleanup: {
     readonly last_cleanup_at: string | null;
     readonly last_cleanup_status: 'success' | 'failed' | null;
@@ -190,6 +188,338 @@ export interface AdminConsoleReadStore {
   listAdminAuditLogs(query: AdminAuditQuery): Promise<AdminPage<AdminAuditEntry> | null>;
   getAdminOverview(now: Date): Promise<AdminOverview>;
   getAdminOverviewTrend(now: Date, days: number): Promise<AdminOverviewTrend>;
+}
+
+/** Security overview counts for the admin security center (SD §5.2). */
+export interface AdminSecurityOverview {
+  readonly reuse_alerts_total: number;
+  readonly reuse_alerts_today: number;
+  readonly failed_logins_today: number;
+  readonly active_devices: number;
+}
+
+/** One day of security activity: failed logins and reuse alerts (UTC day). */
+export interface AdminSecurityTrendDay {
+  readonly date: string;
+  readonly failed_logins: number;
+  readonly reuse_alerts: number;
+}
+
+/** Daily security activity over a range of days. */
+export interface AdminSecurityTrend {
+  readonly days: AdminSecurityTrendDay[];
+}
+
+/** One refresh-token reuse event: a rotated token presented again. */
+export interface AdminSecurityAlert {
+  readonly id: string;
+  readonly type: 'refresh_reuse';
+  readonly user_id: string;
+  readonly user_email: string;
+  readonly user_display_name: string | null;
+  readonly device_id: string | null;
+  readonly device_name: string | null;
+  readonly reuse_alerted_at: string;
+}
+
+export interface AdminSecurityAlertQuery {
+  readonly cursor: string | null;
+  readonly limit: number;
+}
+
+/** One global login attempt (login_logs joined with the user). */
+export interface AdminSecurityLoginRow {
+  readonly id: string;
+  readonly user_id: string | null;
+  readonly user_email: string | null;
+  readonly device_name: string | null;
+  readonly ip_address: string | null;
+  readonly user_agent: string | null;
+  readonly result: 'success' | 'failed';
+  readonly failure_code: string | null;
+  readonly created_at: string;
+}
+
+export interface AdminSecurityLoginQuery {
+  readonly search: string | null;
+  readonly result: 'all' | 'success' | 'failed';
+  readonly from: Date | null;
+  readonly to: Date | null;
+  readonly cursor: string | null;
+  readonly limit: number;
+}
+
+/** One active (non-revoked) device, joined with its owner. */
+export interface AdminSecurityDeviceRow {
+  readonly id: string;
+  readonly user_id: string;
+  readonly user_email: string;
+  readonly device_name: string;
+  readonly device_type: AdminDeviceType;
+  readonly created_at: string;
+  readonly last_active_at: string | null;
+}
+
+export interface AdminSecurityDeviceQuery {
+  readonly search: string | null;
+  readonly cursor: string | null;
+  readonly limit: number;
+}
+
+export interface AdminSecurityReadStore {
+  getSecurityOverview(now: Date): Promise<AdminSecurityOverview>;
+  getSecurityTrend(now: Date, days: number): Promise<AdminSecurityTrend>;
+  listReuseAlerts(query: AdminSecurityAlertQuery): Promise<AdminPage<AdminSecurityAlert> | null>;
+  listSecurityLogins(query: AdminSecurityLoginQuery): Promise<AdminPage<AdminSecurityLoginRow> | null>;
+  listSecurityDevices(query: AdminSecurityDeviceQuery): Promise<AdminPage<AdminSecurityDeviceRow> | null>;
+}
+
+/** One system-health component probe result (SD §5.2, system health). */
+export type AdminHealthComponentStatus = 'ok' | 'degraded' | 'down';
+export type AdminHealthComponentName = 'api' | 'database' | 'email' | 'storage';
+
+export interface AdminHealthComponent {
+  readonly name: AdminHealthComponentName;
+  readonly status: AdminHealthComponentStatus;
+  /** Probe latency in milliseconds (database only). */
+  readonly latency_ms: number | null;
+  /** Human-readable detail, e.g. table/connection/size counts. */
+  readonly detail: string | null;
+}
+
+/** System health snapshot: overall status is the worst component status. */
+export interface AdminHealth {
+  readonly status: AdminHealthComponentStatus;
+  readonly checked_at: string;
+  readonly components: readonly AdminHealthComponent[];
+}
+
+/** One scheduled job (the registry lives in code; runs live in job_runs). */
+export interface AdminJob {
+  readonly name: string;
+  readonly description: string;
+  /** Cron schedule in words, e.g. 'daily 03:00 UTC'. */
+  readonly schedule: string;
+  readonly last_run: AdminJobRun | null;
+}
+
+/** One recorded run of a scheduled job (job_runs row). */
+export interface AdminJobRun {
+  readonly id: string;
+  readonly job_name: string;
+  readonly status: 'running' | 'success' | 'failed';
+  readonly started_at: string;
+  readonly finished_at: string | null;
+  readonly rows_affected: number | null;
+  readonly error: string | null;
+  readonly triggered_by: 'cron' | 'manual';
+}
+
+export interface AdminJobRunQuery {
+  readonly cursor: string | null;
+  readonly limit: number;
+}
+
+/** Read store for the system-health module (SD §5.2). Phase 1 is read-only. */
+export interface AdminHealthReadStore {
+  getAdminHealth(now: Date): Promise<AdminHealth>;
+  listJobs(): Promise<readonly AdminJob[]>;
+  listJobRuns(jobName: string, query: AdminJobRunQuery): Promise<AdminPage<AdminJobRun> | null>;
+  /** Record a finished job run (used by the maintenance endpoint). */
+  insertJobRun(run: {
+    readonly job_name: string;
+    readonly status: 'success' | 'failed';
+    readonly started_at: Date;
+    readonly finished_at: Date;
+    readonly rows_affected: number | null;
+    readonly error: string | null;
+    readonly triggered_by: 'cron' | 'manual';
+  }): Promise<void>;
+}
+
+/** Error-log severity (SD §5.2, error logs). */
+export type AdminErrorLevel = 'error' | 'warning';
+
+/** One error-log group (error_logs row, list shape). */
+export interface AdminErrorLog {
+  readonly id: string;
+  readonly fingerprint: string;
+  readonly level: AdminErrorLevel;
+  readonly message: string;
+  readonly endpoint: string | null;
+  readonly count: number;
+  readonly first_seen_at: string;
+  readonly last_seen_at: string;
+  readonly status: 'open' | 'resolved';
+  readonly resolved_by: string | null;
+  readonly resolved_at: string | null;
+}
+
+/** One error-log group with full detail (stack, metadata, affected user). */
+export interface AdminErrorLogDetail extends AdminErrorLog {
+  readonly stack: string | null;
+  readonly metadata: Record<string, unknown> | null;
+  readonly user_id: string | null;
+}
+
+export interface AdminErrorLogQuery {
+  readonly status: 'all' | 'open' | 'resolved';
+  readonly level: 'all' | AdminErrorLevel;
+  readonly search: string | null;
+  readonly cursor: string | null;
+  readonly limit: number;
+}
+
+/** A client error report (already scrubbed and fingerprinted by the service). */
+export interface AdminErrorReportInput {
+  readonly level: AdminErrorLevel;
+  readonly message: string;
+  readonly stack: string | null;
+  readonly endpoint: string | null;
+  readonly metadata: Record<string, unknown> | null;
+  readonly user_id: string | null;
+  readonly fingerprint: string;
+}
+
+export interface AdminErrorReportResult {
+  readonly id: string;
+  readonly fingerprint: string;
+  readonly count: number;
+}
+
+/** Store for the error-log module (SD §5.2). */
+export interface AdminErrorLogStore {
+  /** Rate-limit check for error reports from one IP (60/hour). */
+  checkErrorReportRateLimit(ipAddress: string, now: Date): Promise<{ limited: boolean; retryAfterSeconds: number }>;
+  /** Dedup by fingerprint: insert a new group or bump count + last_seen_at. */
+  reportError(input: AdminErrorReportInput, now: Date): Promise<AdminErrorReportResult>;
+  listErrorLogs(query: AdminErrorLogQuery): Promise<AdminPage<AdminErrorLog> | null>;
+  getErrorLog(id: string): Promise<AdminErrorLogDetail | null>;
+  resolveErrorLog(id: string, adminId: string, now: Date): Promise<AdminErrorLogDetail | null>;
+  reopenErrorLog(id: string): Promise<AdminErrorLogDetail | null>;
+  /** Delete groups last seen before `before` (30-day retention, run by cleanup). */
+  deleteOldErrorLogs(before: Date): Promise<number>;
+}
+
+/** Announcement level (SD §5.2, announcements). */
+export type AdminAnnouncementLevel = 'info' | 'warning' | 'maintenance';
+
+/** Announcement status (SD §5.2, announcements). */
+export type AdminAnnouncementStatus = 'draft' | 'published' | 'archived';
+
+/** One announcement (announcements row, list shape). */
+export interface AdminAnnouncement {
+  readonly id: string;
+  readonly title: string;
+  readonly body: string;
+  readonly level: AdminAnnouncementLevel;
+  readonly status: AdminAnnouncementStatus;
+  readonly published_at: string | null;
+  readonly expires_at: string | null;
+  readonly created_by: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+  /** Number of users who marked this announcement read. */
+  readonly read_count: number;
+}
+
+/** One read record (announcement_reads row + reader email). */
+export interface AdminAnnouncementRead {
+  readonly user_id: string;
+  readonly email: string | null;
+  readonly read_at: string;
+}
+
+/** One announcement with its recent reads (detail shape). */
+export interface AdminAnnouncementDetail extends AdminAnnouncement {
+  readonly reads: readonly AdminAnnouncementRead[];
+}
+
+/** One announcement as shown to a user (no read count, no author). */
+export interface UserAnnouncement {
+  readonly id: string;
+  readonly title: string;
+  readonly body: string;
+  readonly level: AdminAnnouncementLevel;
+  readonly published_at: string;
+  readonly expires_at: string | null;
+}
+
+export interface AdminAnnouncementQuery {
+  readonly status: 'all' | AdminAnnouncementStatus;
+  readonly cursor: string | null;
+  readonly limit: number;
+}
+
+/** Fields for creating an announcement (draft). */
+export interface AdminAnnouncementCreateInput {
+  readonly title: string;
+  readonly body: string;
+  readonly level: AdminAnnouncementLevel;
+  readonly expires_at: string | null;
+}
+
+/**
+ * Fields for updating a draft or published announcement (partial).
+ * `expires_at: undefined` leaves it alone, `null` clears it, a string sets it.
+ */
+export interface AdminAnnouncementUpdateInput {
+  readonly title?: string;
+  readonly body?: string;
+  readonly level?: AdminAnnouncementLevel;
+  readonly expires_at?: string | null;
+}
+
+/** Result of a publish/unpublish/archive/update transition. */
+export type AdminAnnouncementTransitionResult =
+  | { readonly outcome: 'success'; readonly announcement: AdminAnnouncement }
+  | { readonly outcome: 'not_found' }
+  | { readonly outcome: 'archived' };
+
+/** Sends a published announcement to one user by email (SD §5.2). Implemented by SmtpNotifications; optional in the service so tests and local dev can run without mail. */
+export interface AnnouncementNotifier {
+  sendAnnouncement(input: {
+    readonly email: string;
+    readonly title: string;
+    readonly body: string;
+    readonly level: AdminAnnouncementLevel;
+  }): Promise<void>;
+}
+
+/** Store for the announcements module (SD §5.2). */
+/** Notification flags from user_preferences (SD §3.1); no row means all on. */
+export interface NotificationPreferences {
+  readonly notify_announcements: boolean;
+  readonly notify_info: boolean;
+  readonly notify_warning: boolean;
+  readonly notify_maintenance: boolean;
+}
+
+export interface AdminAnnouncementStore {
+  listAnnouncements(query: AdminAnnouncementQuery): Promise<AdminPage<AdminAnnouncement> | null>;
+  getAnnouncement(id: string): Promise<AdminAnnouncementDetail | null>;
+  createAnnouncement(input: AdminAnnouncementCreateInput, adminId: string, now: Date): Promise<AdminAnnouncement>;
+  updateAnnouncement(id: string, input: AdminAnnouncementUpdateInput, now: Date): Promise<AdminAnnouncementTransitionResult>;
+  publishAnnouncement(id: string, now: Date): Promise<AdminAnnouncementTransitionResult>;
+  unpublishAnnouncement(id: string): Promise<AdminAnnouncementTransitionResult>;
+  archiveAnnouncement(id: string): Promise<AdminAnnouncementTransitionResult>;
+  /** User-side: published, unexpired, unread announcements for a user. */
+  listUnreadAnnouncements(userId: string, now: Date): Promise<readonly UserAnnouncement[]>;
+  /** User-side: published, unexpired, already-read announcements for a user. */
+  listReadAnnouncements(userId: string, now: Date): Promise<readonly UserAnnouncement[]>;
+  /** User-side: notification flags for a user; no preference row means all on. */
+  getNotificationPreferences(userId: string): Promise<NotificationPreferences>;
+  /**
+   * Email recipients for a published announcement: users who opted into
+   * email (notify_email), have the master switch on, and have this level on.
+   * No preference row means email off (opt-in), so they are not included.
+   */
+  listAnnouncementEmailRecipients(level: AdminAnnouncementLevel): Promise<readonly string[]>;
+  /**
+   * User-side: mark an announcement read (idempotent). Returns null when
+   * the announcement does not exist or is not published.
+   */
+  markAnnouncementRead(announcementId: string, userId: string, now: Date): Promise<{ announcement_id: string; read_at: string } | null>;
 }
 
 /** One RBAC permission: a `<module>:<action>` key from the catalog (SD §3.1). */

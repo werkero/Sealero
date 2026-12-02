@@ -90,7 +90,7 @@ function buildDeploymentApp(env: NodeJS.ProcessEnv = process.env): Hono {
     JWT_ACTIVE_KID: env['JWT_ACTIVE_KID']?.trim() || DEFAULT_JWT_ACTIVE_KID,
     JWT_ISSUER: env['JWT_ISSUER']?.trim() || DEFAULT_JWT_ISSUER,
   };
-  const app = createDeploymentApp({ store, notifications }, keyEnvironment);
+  const app = createDeploymentApp({ store, notifications, announcementNotifier: notifications }, keyEnvironment);
   app.route(
     '/v1/admin/maintenance',
     createMaintenanceRoutes({

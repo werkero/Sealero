@@ -176,5 +176,16 @@
     "deniedMessage": "Denied. The connector will not get this item.",
     "actionFailed": "That did not work. Try again."
   },
-  "lockVault": "Lock vault"
+  "lockVault": "Lock vault",
+  "notifications": {
+    "title": "Notifications",
+    "empty": "No notifications",
+    "dismiss": "Mark as read",
+    "unreadCount": "{{count}} unread",
+    "loading": "Loading…",
+    "inbox": "Inbox",
+    "read": "Read",
+    "emptyRead": "No read notifications",
+    "settings": "Notification settings"
+  }
 }

@@ -176,5 +176,16 @@
     "deniedMessage": "Abgelehnt. Der Konnektor erhält diesen Eintrag nicht.",
     "actionFailed": "Das hat nicht funktioniert. Bitte erneut versuchen."
   },
-  "lockVault": "Tresor sperren"
+  "lockVault": "Tresor sperren",
+  "notifications": {
+    "title": "Benachrichtigungen",
+    "empty": "Keine Benachrichtigungen",
+    "dismiss": "Als gelesen markieren",
+    "unreadCount": "{{count}} ungelesen",
+    "loading": "Wird geladen…",
+    "inbox": "Posteingang",
+    "read": "Gelesen",
+    "emptyRead": "Keine gelesenen Benachrichtigungen",
+    "settings": "Benachrichtigungseinstellungen"
+  }
 }

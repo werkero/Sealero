@@ -66,5 +66,16 @@
   "deleteAccountResend": "Отправить снова",
   "deleteAccountResendIn": "Повторная отправка через {{seconds}} с",
   "deleteAccountConfirm": "Подтвердить удаление",
-  "deleteAccountDeleting": "Удаление…"
+  "deleteAccountDeleting": "Удаление…",
+  "notificationsTitle": "Настройки уведомлений",
+  "notificationsDescription": "Выберите, какие объявления показываются в колокольчике хранилища. Отключение главного переключателя скрывает все объявления.",
+  "notificationsLoadFailed": "Не удалось загрузить настройки уведомлений",
+  "notificationsSaveFailed": "Не удалось сохранить настройки уведомлений",
+  "notifyAnnouncements": "Получать уведомления об объявлениях",
+  "notify_info": "Общие уведомления",
+  "notify_warning": "Важные уведомления",
+  "notify_maintenance": "Уведомления о обслуживании",
+  "notify_email": "Уведомления по почте",
+  "notifyEmailDescription": "При публикации объявления также отправлять письмо на твою почту.",
+  "notificationsLoading": "Загрузка"
 }

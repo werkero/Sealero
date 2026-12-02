@@ -1,4 +1,4 @@
-import type { EncryptedVaultItemDto, VaultIdentity, VaultItem, VaultItemInput, VaultListItem, VaultListPageDto } from './types'
+import type { EncryptedVaultItemDto, NotificationPreferencesInput, UserAnnouncement, UserPreferences, VaultIdentity, VaultItem, VaultItemInput, VaultListItem, VaultListPageDto } from './types'
 import type { DeviceListItem, VaultClient, VaultKeyRecord, VaultKeyUploadInput } from './contracts'
 import { buildBackupContainer, type BackupExportItem } from '../features/settings/backup-export.ts'
 import {
@@ -162,6 +162,27 @@ async function waitForRefreshLock(): Promise<string | null> {
  * password is used locally and is never sent to the API. Only the device id
  * is persisted (localStorage) so login can reuse the server device row.
  */
+/** Validates a /v1/user/preferences response; missing notification flags default to true. */
+function parseUserPreferences(preferences: Record<string, unknown>): UserPreferences {
+  if (typeof preferences.auto_lock_minutes !== 'number') {
+    throw new VaultApiError('invalid_response', 500)
+  }
+  const flag = (key: string, defaultValue = true): boolean => {
+    const value = preferences[key]
+    if (value === undefined) return defaultValue
+    if (typeof value !== 'boolean') throw new VaultApiError('invalid_response', 500)
+    return value
+  }
+  return {
+    auto_lock_minutes: preferences.auto_lock_minutes,
+    notify_announcements: flag('notify_announcements'),
+    notify_info: flag('notify_info'),
+    notify_warning: flag('notify_warning'),
+    notify_maintenance: flag('notify_maintenance'),
+    notify_email: flag('notify_email', false),
+  }
+}
+
 export function createHttpVaultClient(baseUrl = ''): VaultClient {
   let accessToken: string | null = null
   let userId: string | null = null
@@ -399,6 +420,31 @@ export function createHttpVaultClient(baseUrl = ''): VaultClient {
     return items
   }
 
+  async function listUserAnnouncements(read: boolean, signal?: AbortSignal): Promise<UserAnnouncement[]> {
+    throwIfAborted(signal)
+    if (!accessToken) throw new VaultApiError('unauthorized', 401)
+    const response = await request<{ announcements?: unknown }>(read ? '/v1/announcements?read=true' : '/v1/announcements', { method: 'GET' }, signal)
+    if (!Array.isArray(response.announcements)) throw new VaultApiError('invalid_response', 500)
+    return response.announcements.map((item) => {
+      if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new VaultApiError('invalid_response', 500)
+      const record = item as Record<string, unknown>
+      if (typeof record.id !== 'string' || typeof record.title !== 'string' || typeof record.body !== 'string'
+        || (record.level !== 'info' && record.level !== 'warning' && record.level !== 'maintenance')
+        || typeof record.published_at !== 'string'
+        || (record.expires_at !== null && typeof record.expires_at !== 'string')) {
+        throw new VaultApiError('invalid_response', 500)
+      }
+      return {
+        id: record.id,
+        title: record.title,
+        body: record.body,
+        level: record.level,
+        published_at: record.published_at,
+        expires_at: record.expires_at,
+      }
+    })
+  }
+
   const client: VaultClient = {
     async login(email: string, loginPassword: string, signal?: AbortSignal): Promise<VaultIdentity> {
       throwIfAborted(signal)
@@ -495,28 +541,45 @@ export function createHttpVaultClient(baseUrl = ''): VaultClient {
       }
     },
 
-    async getUserPreferences(signal?: AbortSignal): Promise<{ auto_lock_minutes: number }> {
+    async getUserPreferences(signal?: AbortSignal): Promise<UserPreferences> {
       throwIfAborted(signal)
       if (!accessToken) throw new VaultApiError('unauthorized', 401)
-      const preferences = await request<{ auto_lock_minutes?: unknown }>('/v1/user/preferences', { method: 'GET' }, signal)
-      if (typeof preferences.auto_lock_minutes !== 'number') {
-        throw new VaultApiError('invalid_response', 500)
-      }
-      return { auto_lock_minutes: preferences.auto_lock_minutes }
+      const preferences = await request<{
+        auto_lock_minutes?: unknown
+        notify_announcements?: unknown
+        notify_info?: unknown
+        notify_warning?: unknown
+        notify_maintenance?: unknown
+      }>('/v1/user/preferences', { method: 'GET' }, signal)
+      return parseUserPreferences(preferences)
     },
 
-    async updateUserPreferences(autoLockMinutes: number, signal?: AbortSignal): Promise<{ auto_lock_minutes: number }> {
+    async updateUserPreferences(autoLockMinutes: number, signal?: AbortSignal): Promise<UserPreferences> {
       throwIfAborted(signal)
       if (!accessToken) throw new VaultApiError('unauthorized', 401)
-      const preferences = await request<{ auto_lock_minutes?: unknown }>('/v1/user/preferences', {
+      const preferences = await request<Record<string, unknown>>('/v1/user/preferences', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ auto_lock_minutes: autoLockMinutes }),
       }, signal)
-      if (typeof preferences.auto_lock_minutes !== 'number') {
-        throw new VaultApiError('invalid_response', 500)
-      }
-      return { auto_lock_minutes: preferences.auto_lock_minutes }
+      return parseUserPreferences(preferences)
+    },
+
+    async updateNotificationPreferences(input: NotificationPreferencesInput, signal?: AbortSignal): Promise<UserPreferences> {
+      throwIfAborted(signal)
+      if (!accessToken) throw new VaultApiError('unauthorized', 401)
+      const preferences = await request<Record<string, unknown>>('/v1/user/preferences', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          notify_announcements: input.notify_announcements,
+          notify_info: input.notify_info,
+          notify_warning: input.notify_warning,
+          notify_maintenance: input.notify_maintenance,
+          notify_email: input.notify_email,
+        }),
+      }, signal)
+      return parseUserPreferences(preferences)
     },
 
     async updateUserProfile(input: { display_name?: string; avatar_url?: string }, signal?: AbortSignal): Promise<VaultIdentity> {
@@ -531,6 +594,24 @@ export function createHttpVaultClient(baseUrl = ''): VaultClient {
         throw new VaultApiError('invalid_response', 500)
       }
       return { id: profile.id, email: profile.email, display_name: profile.display_name, avatar_url: profile.avatar_url }
+    },
+
+    async listUnreadAnnouncements(signal?: AbortSignal): Promise<UserAnnouncement[]> {
+      return listUserAnnouncements(false, signal)
+    },
+
+    async listReadAnnouncements(signal?: AbortSignal): Promise<UserAnnouncement[]> {
+      return listUserAnnouncements(true, signal)
+    },
+
+    async markAnnouncementRead(announcementId: string, signal?: AbortSignal): Promise<{ announcement_id: string; read_at: string }> {
+      throwIfAborted(signal)
+      if (!accessToken) throw new VaultApiError('unauthorized', 401)
+      const result = await request<{ announcement_id?: unknown; read_at?: unknown }>(`/v1/announcements/${encodeURIComponent(announcementId)}/read`, { method: 'POST' }, signal)
+      if (typeof result.announcement_id !== 'string' || typeof result.read_at !== 'string') {
+        throw new VaultApiError('invalid_response', 500)
+      }
+      return { announcement_id: result.announcement_id, read_at: result.read_at }
     },
 
     async verifyEmail(email: string, code: string, signal?: AbortSignal): Promise<void> {

@@ -37,8 +37,6 @@ export interface AdminOverviewResponse {
   readonly total_users: number
   readonly today_new_users: number
   readonly today_active_users: number
-  readonly total_devices: number
-  readonly db_connections: number
   readonly tombstone_cleanup: {
     readonly last_cleanup_at: string | null
     readonly last_cleanup_status: 'success' | 'failed' | null
@@ -189,6 +187,178 @@ export interface AdminAuditRow {
 }
 /** GET /v1/admin/audit uses the generic `items` page shape. */
 export type AdminAuditResponse = AdminPage<AdminAuditRow>
+
+/** GET /v1/admin/security/overview. */
+export interface AdminSecurityOverviewResponse {
+  readonly reuse_alerts_total: number
+  readonly reuse_alerts_today: number
+  readonly failed_logins_today: number
+  readonly active_devices: number
+}
+
+/** One day of security activity from GET /v1/admin/security/trend. */
+export interface AdminSecurityTrendDay {
+  readonly date: string
+  readonly failed_logins: number
+  readonly reuse_alerts: number
+}
+
+/** Daily security activity from GET /v1/admin/security/trend. */
+export interface AdminSecurityTrendResponse {
+  readonly days: AdminSecurityTrendDay[]
+}
+
+/** One refresh-token reuse alert from GET /v1/admin/security/alerts. */
+export interface AdminSecurityAlert {
+  readonly id: string
+  readonly type: 'refresh_reuse'
+  readonly user_id: string
+  readonly user_email: string
+  readonly user_display_name: string | null
+  readonly device_id: string | null
+  readonly device_name: string | null
+  readonly reuse_alerted_at: string
+}
+
+export type AdminSecurityAlertsResponse = AdminPage<AdminSecurityAlert>
+
+/** One global login attempt from GET /v1/admin/security/logins. */
+export interface AdminSecurityLoginRow {
+  readonly id: string
+  readonly user_id: string | null
+  readonly user_email: string | null
+  readonly device_name: string | null
+  readonly ip_address: string | null
+  readonly user_agent: string | null
+  readonly result: 'success' | 'failed'
+  readonly failure_code: string | null
+  readonly created_at: string
+}
+
+export type AdminSecurityLoginsResponse = AdminPage<AdminSecurityLoginRow>
+
+/** One active device from GET /v1/admin/security/devices. */
+export interface AdminSecurityDeviceRow {
+  readonly id: string
+  readonly user_id: string
+  readonly user_email: string
+  readonly device_name: string
+  readonly device_type: 'app' | 'extension' | 'web'
+  readonly created_at: string
+  readonly last_active_at: string | null
+}
+
+export type AdminSecurityDevicesResponse = AdminPage<AdminSecurityDeviceRow>
+
+/** One system-health component probe result (SD §5.2). */
+export type AdminHealthComponentStatus = 'ok' | 'degraded' | 'down'
+export type AdminHealthComponentName = 'api' | 'database' | 'email' | 'storage'
+
+export interface AdminHealthComponent {
+  readonly name: AdminHealthComponentName
+  readonly status: AdminHealthComponentStatus
+  readonly latency_ms: number | null
+  readonly detail: string | null
+}
+
+export interface AdminHealthResponse {
+  readonly status: AdminHealthComponentStatus
+  readonly checked_at: string
+  readonly components: readonly AdminHealthComponent[]
+}
+
+/** One scheduled job with its latest run (SD §5.2). */
+export interface AdminJobRun {
+  readonly id: string
+  readonly job_name: string
+  readonly status: 'running' | 'success' | 'failed'
+  readonly started_at: string
+  readonly finished_at: string | null
+  readonly rows_affected: number | null
+  readonly error: string | null
+  readonly triggered_by: 'cron' | 'manual'
+}
+
+export interface AdminJob {
+  readonly name: string
+  readonly description: string
+  readonly schedule: string
+  readonly last_run: AdminJobRun | null
+}
+
+export interface AdminJobsResponse {
+  readonly jobs: readonly AdminJob[]
+}
+
+export type AdminJobRunsResponse = AdminPage<AdminJobRun>
+
+/** One error-log group (SD §5.2, error logs). */
+export type AdminErrorLevel = 'error' | 'warning'
+
+export interface AdminErrorLog {
+  readonly id: string
+  readonly fingerprint: string
+  readonly level: AdminErrorLevel
+  readonly message: string
+  readonly endpoint: string | null
+  readonly count: number
+  readonly first_seen_at: string
+  readonly last_seen_at: string
+  readonly status: 'open' | 'resolved'
+  readonly resolved_by: string | null
+  readonly resolved_at: string | null
+}
+
+export interface AdminErrorLogDetail extends AdminErrorLog {
+  readonly stack: string | null
+  readonly metadata: Record<string, unknown> | null
+  readonly user_id: string | null
+}
+
+export type AdminErrorLogListResponse = AdminPage<AdminErrorLog>
+
+export type AdminAnnouncementLevel = 'info' | 'warning' | 'maintenance'
+export type AdminAnnouncementStatus = 'draft' | 'published' | 'archived'
+
+export interface AdminAnnouncement {
+  readonly id: string
+  readonly title: string
+  readonly body: string
+  readonly level: AdminAnnouncementLevel
+  readonly status: AdminAnnouncementStatus
+  readonly published_at: string | null
+  readonly expires_at: string | null
+  readonly created_by: string | null
+  readonly created_at: string
+  readonly updated_at: string
+  readonly read_count: number
+}
+
+export interface AdminAnnouncementRead {
+  readonly user_id: string
+  readonly email: string | null
+  readonly read_at: string
+}
+
+export interface AdminAnnouncementDetail extends AdminAnnouncement {
+  readonly reads: readonly AdminAnnouncementRead[]
+}
+
+export type AdminAnnouncementListResponse = AdminPage<AdminAnnouncement>
+
+export interface AdminAnnouncementCreateInput {
+  readonly title: string
+  readonly body: string
+  readonly level: AdminAnnouncementLevel
+  readonly expires_at: string | null
+}
+
+export interface AdminAnnouncementUpdateInput {
+  readonly title?: string
+  readonly body?: string
+  readonly level?: AdminAnnouncementLevel
+  readonly expires_at?: string | null
+}
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const settingKeySet = new Set<string>(ADMIN_SETTING_FIELDS.map(({ key }) => key))

@@ -66,5 +66,16 @@
   "deleteAccountResend": "Resend",
   "deleteAccountResendIn": "Resend in {{seconds}}s",
   "deleteAccountConfirm": "Delete account",
-  "deleteAccountDeleting": "Deleting…"
+  "deleteAccountDeleting": "Deleting…",
+  "notificationsTitle": "Notification settings",
+  "notificationsDescription": "Choose which announcements appear in the vault bell. Turning the master switch off hides all announcements.",
+  "notificationsLoadFailed": "Failed to load notification settings",
+  "notificationsSaveFailed": "Failed to save notification settings",
+  "notifyAnnouncements": "Receive announcement notifications",
+  "notify_info": "General notifications",
+  "notify_warning": "Important notifications",
+  "notify_maintenance": "Maintenance notifications",
+  "notify_email": "Email notifications",
+  "notifyEmailDescription": "Also send an email to your inbox when an announcement is published.",
+  "notificationsLoading": "Loading"
 }

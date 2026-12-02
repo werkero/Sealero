@@ -14,7 +14,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import type { AdminOverviewTrendDay } from './contract'
+import type { AdminOverviewTrendDay, AdminSecurityTrendDay } from './contract'
 
 /** New-users bars use the theme primary (brand blue, theme-aware). */
 const NEW_USERS_COLOR = 'var(--primary)'
@@ -22,6 +22,10 @@ const NEW_USERS_COLOR = 'var(--primary)'
 const ACTIVE_USERS_COLOR = 'oklch(0.6 0.14 162)'
 /** Muted gray for the regular-user donut slice. */
 const REGULAR_USER_COLOR = 'var(--muted-foreground)'
+/** Failed-logins bars use the theme destructive (red, theme-aware). */
+const FAILED_LOGINS_COLOR = 'var(--destructive)'
+/** Reuse-alerts line amber. */
+const REUSE_ALERTS_COLOR = 'oklch(0.7 0.15 70)'
 
 type TooltipEntry = {
   readonly name?: string
@@ -104,6 +108,43 @@ export function OverviewTrendChart({
 export function percentChange(current: number, previous: number): number | null {
   if (previous === 0) return null
   return ((current - previous) / previous) * 100
+}
+
+/**
+ * Security trend chart: two overlapping areas — failed logins per day
+ * (red) and refresh-token reuse alerts (amber). The reuse area is drawn
+ * on top with a stronger fill: it is the rarer, more critical signal.
+ */
+export function SecurityTrendChart({
+  days,
+  failedLoginsLabel,
+  reuseAlertsLabel,
+}: {
+  readonly days: readonly AdminSecurityTrendDay[]
+  readonly failedLoginsLabel: string
+  readonly reuseAlertsLabel: string
+}) {
+  return (
+    <div className="h-[300px] w-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart data={[...days]} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+          <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.7} />
+          <XAxis
+            dataKey="date"
+            tickFormatter={(value: string) => value.slice(5)}
+            tick={axisTick}
+            tickLine={false}
+            axisLine={false}
+            tickMargin={8}
+          />
+          <YAxis allowDecimals={false} width={32} tick={axisTick} tickLine={false} axisLine={false} />
+          <Tooltip content={<ChartTooltip />} cursor={{ stroke: 'var(--border)' }} />
+          <Area type="monotone" dataKey="failed_logins" name={failedLoginsLabel} stroke={FAILED_LOGINS_COLOR} strokeWidth={2} fill={FAILED_LOGINS_COLOR} fillOpacity={0.12} dot={false} activeDot={{ r: 4 }} />
+          <Area type="monotone" dataKey="reuse_alerts" name={reuseAlertsLabel} stroke={REUSE_ALERTS_COLOR} strokeWidth={2} fill={REUSE_ALERTS_COLOR} fillOpacity={0.3} dot={false} activeDot={{ r: 4 }} />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  )
 }
 
 /**

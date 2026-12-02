@@ -56,7 +56,14 @@ export function createUserPreferencesRoutes(
     try {
       requireHttps(context, allowInsecureHttp);
       const preferences = await service.getUserPreferences(context.get('auth').sub);
-      return context.json({ auto_lock_minutes: preferences.auto_lock_minutes });
+      return context.json({
+        auto_lock_minutes: preferences.auto_lock_minutes,
+        notify_announcements: preferences.notify_announcements,
+        notify_info: preferences.notify_info,
+        notify_warning: preferences.notify_warning,
+        notify_maintenance: preferences.notify_maintenance,
+        notify_email: preferences.notify_email,
+      });
     } catch (error) {
       return authErrorResponse(context, error);
     }
@@ -66,11 +73,18 @@ export function createUserPreferencesRoutes(
     try {
       requireHttps(context, allowInsecureHttp);
       const body: unknown = await readJson(context);
-      if (!isRecord(body) || !hasOnlyKeys(body, ['auto_lock_minutes'])) {
-        throw new AuthServiceError(400, 'invalid_request', 'The request body must only include auto_lock_minutes.');
+      if (!isRecord(body) || !hasOnlyKeys(body, ['auto_lock_minutes', 'notify_announcements', 'notify_info', 'notify_warning', 'notify_maintenance', 'notify_email'])) {
+        throw new AuthServiceError(400, 'invalid_request', 'The request body must only include auto_lock_minutes, notify_announcements, notify_info, notify_warning, notify_maintenance and notify_email.');
       }
-      const preferences = await service.updateUserPreferences(context.get('auth').sub, body['auto_lock_minutes']);
-      return context.json({ auto_lock_minutes: preferences.auto_lock_minutes });
+      const preferences = await service.updateUserPreferences(context.get('auth').sub, body);
+      return context.json({
+        auto_lock_minutes: preferences.auto_lock_minutes,
+        notify_announcements: preferences.notify_announcements,
+        notify_info: preferences.notify_info,
+        notify_warning: preferences.notify_warning,
+        notify_maintenance: preferences.notify_maintenance,
+        notify_email: preferences.notify_email,
+      });
     } catch (error) {
       return authErrorResponse(context, error);
     }

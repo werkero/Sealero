@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, ChevronLeft, Eye, EyeOff, Info, KeyRound, Lock, Pencil, Star, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { VaultIdentity, VaultItem, VaultItemInput, VaultListItem } from '../client/contracts'
+import type { VaultClient, VaultIdentity, VaultItem, VaultItemInput, VaultListItem } from '../client/contracts'
 import { CopyIcon, SecretRow, VaultLayout, hostname, iconTone } from '../App'
 import type { AppearancePreference } from '../features/settings/preferences'
 import { ItemEditor } from './ItemEditor'
@@ -10,7 +10,8 @@ import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 
-export function ItemDetail({ user, item, items, isAdmin, autoLockMinutes, onNavigate, onLock, onLogout, appearancePreference, onAppearanceChange, onCopy, onUpdateItem, onDeleteItem }: {
+export function ItemDetail({ vaultClient, user, item, items, isAdmin, autoLockMinutes, onNavigate, onLock, onLogout, appearancePreference, onAppearanceChange, onCopy, onUpdateItem, onDeleteItem }: {
+  vaultClient: VaultClient
   user: VaultIdentity
   item: VaultItem
   items: VaultListItem[]
@@ -127,7 +128,7 @@ export function ItemDetail({ user, item, items, isAdmin, autoLockMinutes, onNavi
 
   if (editing) {
     return (
-      <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" isAdmin={isAdmin} title={item.name} topbarAction={backButton} topbarEndAction={
+      <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" vaultClient={vaultClient} isAdmin={isAdmin} title={item.name} topbarAction={backButton} topbarEndAction={
         <div className="flex items-center gap-2">
           <Button type="button" disabled={editorSaving} onClick={() => (document.getElementById('item-editor-form') as HTMLFormElement | null)?.requestSubmit()}>{t('vault:saveItem')}</Button>
           <Button variant="outline" type="button" onClick={() => setEditing(false)} disabled={editorSaving}>{t('vault:cancelEdit')}</Button>
@@ -152,7 +153,7 @@ export function ItemDetail({ user, item, items, isAdmin, autoLockMinutes, onNavi
   }
 
   return (
-    <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" isAdmin={isAdmin} title={item.name} topbarAction={backButton} topbarEndAction={
+    <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" vaultClient={vaultClient} isAdmin={isAdmin} title={item.name} topbarAction={backButton} topbarEndAction={
       <div className="flex items-center gap-4">
         <button type="button" aria-label={t('vault:edit')} title={t('vault:edit')} onClick={() => setEditing(true)} className="cursor-pointer border-0 bg-transparent p-1 text-primary hover:text-primary/80">
           <Pencil className="size-4" aria-hidden="true" />

@@ -1,4 +1,4 @@
-import type { EncryptedVaultItemDto, VaultIdentity, VaultItem, VaultItemInput, VaultListItem, VaultListPageDto } from './types'
+import type { EncryptedVaultItemDto, NotificationPreferencesInput, UserAnnouncement, UserPreferences, VaultIdentity, VaultItem, VaultItemInput, VaultListItem, VaultListPageDto } from './types'
 
 /** Input for POST /v1/vault-key (System Design §5.1). `expected_wrapping_state_hash` is null on the first upload. */
 export interface DeviceListItem {
@@ -96,19 +96,38 @@ export interface VaultClient {
    * System Design §5.1). Returns the stored auto-lock timeout in
    * minutes, or the 15-minute default when the user never set one.
    */
-  getUserPreferences(signal?: AbortSignal): Promise<{ auto_lock_minutes: number }>
+  getUserPreferences(signal?: AbortSignal): Promise<UserPreferences>
   /**
    * Replaces the current user's auto-lock timeout (PUT
    * /v1/user/preferences). The value must be one of 5 / 15 / 30 / 60;
    * anything else is rejected by the server with 400 invalid_request.
    */
-  updateUserPreferences(autoLockMinutes: number, signal?: AbortSignal): Promise<{ auto_lock_minutes: number }>
+  updateUserPreferences(autoLockMinutes: number, signal?: AbortSignal): Promise<UserPreferences>
+  /**
+   * Replaces the current user's notification flags (PUT
+   * /v1/user/preferences with only the notification keys). Each flag
+   * must be a boolean; anything else is rejected by the server.
+   */
+  updateNotificationPreferences(input: NotificationPreferencesInput, signal?: AbortSignal): Promise<UserPreferences>
   /**
    * Updates the current user's profile (PUT /v1/user/profile,
    * System Design §5.1). Either field may be omitted (unchanged); an
    * empty string clears it. Returns the updated identity.
    */
   updateUserProfile(input: { display_name?: string; avatar_url?: string }, signal?: AbortSignal): Promise<VaultIdentity>
+  /**
+   * Lists the current user's unread published announcements (GET
+   * /v1/announcements, System Design §5.1). Used by the vault
+   * notification bell; an empty list means no unread announcements.
+   */
+  listUnreadAnnouncements(signal?: AbortSignal): Promise<UserAnnouncement[]>
+  /** Lists the already-read published announcements (GET /v1/announcements?read=true). */
+  listReadAnnouncements(signal?: AbortSignal): Promise<UserAnnouncement[]>
+  /**
+   * Marks one announcement read (POST /v1/announcements/:id/read,
+   * System Design §5.1). Idempotent; returns the read timestamp.
+   */
+  markAnnouncementRead(announcementId: string, signal?: AbortSignal): Promise<{ announcement_id: string; read_at: string }>
   verifyEmail(email: string, code: string, signal?: AbortSignal): Promise<void>
   resendVerification(email: string, signal?: AbortSignal): Promise<void>
   /**

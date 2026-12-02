@@ -176,5 +176,16 @@
     "deniedMessage": "已拒绝，连接器拿不到该条目。",
     "actionFailed": "操作失败，请重试。"
   },
-  "lockVault": "锁定保险库"
+  "lockVault": "锁定保险库",
+  "notifications": {
+    "title": "通知",
+    "empty": "暂无通知",
+    "dismiss": "标记为已读",
+    "unreadCount": "{{count}} 条未读",
+    "loading": "加载中…",
+    "inbox": "收件箱",
+    "read": "已读",
+    "emptyRead": "暂无已读通知",
+    "settings": "通知设置"
+  }
 }

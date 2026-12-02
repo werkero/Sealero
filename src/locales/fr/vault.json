@@ -176,5 +176,16 @@
     "deniedMessage": "Refusé. Le connecteur n’obtiendra pas cet élément.",
     "actionFailed": "Cela n’a pas fonctionné. Réessayez."
   },
-  "lockVault": "Verrouiller le coffre"
+  "lockVault": "Verrouiller le coffre",
+  "notifications": {
+    "title": "Notifications",
+    "empty": "Aucune notification",
+    "dismiss": "Marquer comme lu",
+    "unreadCount": "{{count}} non lue(s)",
+    "loading": "Chargement…",
+    "inbox": "Boîte de réception",
+    "read": "Lus",
+    "emptyRead": "Aucune notification lue",
+    "settings": "Paramètres de notification"
+  }
 }

@@ -60,21 +60,21 @@ async function readLoginPassword(context: Context<AuthenticatedEnvironment>): Pr
   return body['login_password'];
 }
 
-function queryUuid(context: Context<AuthenticatedEnvironment>, name: string): string | null {
+export function queryUuid(context: Context<AuthenticatedEnvironment>, name: string): string | null {
   const value = context.req.query(name);
   if (value === undefined) return null;
   if (!isUuid(value)) throw new ApiError(400, 'invalid_request', `The ${name} must be a UUID.`);
   return value;
 }
 
-function queryCursor(context: Context<AuthenticatedEnvironment>): string | null {
+export function queryCursor(context: Context<AuthenticatedEnvironment>): string | null {
   const value = context.req.query('cursor');
   if (value === undefined) return null;
   if (!isUuid(value)) throw new ApiError(400, 'invalid_cursor', 'The cursor must be a UUID.');
   return value;
 }
 
-function queryLimit(context: Context<AuthenticatedEnvironment>): number {
+export function queryLimit(context: Context<AuthenticatedEnvironment>): number {
   const value = context.req.query('limit');
   if (value === undefined) return 100;
   if (!/^[0-9]+$/.test(value)) {
@@ -87,7 +87,7 @@ function queryLimit(context: Context<AuthenticatedEnvironment>): number {
   return parsed;
 }
 
-function queryDays(context: Context<AuthenticatedEnvironment>): number {
+export function queryDays(context: Context<AuthenticatedEnvironment>): number {
   const value = context.req.query('days');
   if (value === undefined) return 14;
   if (!/^[0-9]+$/.test(value)) {
@@ -100,7 +100,7 @@ function queryDays(context: Context<AuthenticatedEnvironment>): number {
   return parsed;
 }
 
-function queryDate(context: Context<AuthenticatedEnvironment>, name: 'from' | 'to'): Date | null {
+export function queryDate(context: Context<AuthenticatedEnvironment>, name: 'from' | 'to'): Date | null {
   const value = context.req.query(name);
   if (value === undefined) return null;
   if (!ISO_DATE_PATTERN.test(value)) {

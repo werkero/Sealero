@@ -17,6 +17,8 @@ import type {
   LoginLogInput,
   RateLimitWindow,
   TokenPair,
+  UserPreferences,
+  UserPreferencesPatch,
 } from './types.js';
 
 const INVALID_CREDENTIALS = {
@@ -254,26 +256,54 @@ export class AuthService {
     return user;
   }
 
-  /** Reads the caller's auto-lock timeout; no preference row means the 15-minute default. */
-  async getUserPreferences(userId: string): Promise<{ readonly auto_lock_minutes: number }> {
+  /** Reads the caller's preferences; no preference row means the defaults (15 minutes, bell flags all on, email off). */
+  async getUserPreferences(userId: string): Promise<UserPreferences> {
     const user = await this.store.findUserById(userId);
     if (user === null) {
       throw new AuthServiceError(401, 'unauthorized', 'A valid access token is required.');
     }
     const preferences = await this.store.getUserPreferences(userId);
-    return { auto_lock_minutes: preferences?.auto_lock_minutes ?? DEFAULT_AUTO_LOCK_MINUTES };
+    return {
+      auto_lock_minutes: preferences?.auto_lock_minutes ?? DEFAULT_AUTO_LOCK_MINUTES,
+      notify_announcements: preferences?.notify_announcements ?? true,
+      notify_info: preferences?.notify_info ?? true,
+      notify_warning: preferences?.notify_warning ?? true,
+      notify_maintenance: preferences?.notify_maintenance ?? true,
+      notify_email: preferences?.notify_email ?? false,
+    };
   }
 
-  /** Replaces the caller's auto-lock timeout; creates the preference row when missing. */
-  async updateUserPreferences(userId: string, autoLockMinutes: unknown): Promise<{ readonly auto_lock_minutes: number }> {
-    if (typeof autoLockMinutes !== 'number' || !Number.isInteger(autoLockMinutes) || !AUTO_LOCK_MINUTES_OPTIONS.includes(autoLockMinutes)) {
-      throw new AuthServiceError(400, 'invalid_request', 'auto_lock_minutes must be one of 5, 15, 30, 60.');
+  /**
+   * Merges the given preference fields into the caller's row; creates the
+   * row when missing. Only the fields present in the input change; each
+   * present field is validated (auto_lock_minutes must be 5/15/30/60, the
+   * notification flags must be booleans).
+   */
+  async updateUserPreferences(userId: string, input: Record<string, unknown>): Promise<UserPreferences> {
+    if (Object.keys(input).length === 0) {
+      throw new AuthServiceError(400, 'invalid_request', 'The request body must include at least one preference field.');
+    }
+    const patch: UserPreferencesPatch = {};
+    if (input['auto_lock_minutes'] !== undefined) {
+      const autoLockMinutes = input['auto_lock_minutes'];
+      if (typeof autoLockMinutes !== 'number' || !Number.isInteger(autoLockMinutes) || !AUTO_LOCK_MINUTES_OPTIONS.includes(autoLockMinutes)) {
+        throw new AuthServiceError(400, 'invalid_request', 'auto_lock_minutes must be one of 5, 15, 30, 60.');
+      }
+      patch.auto_lock_minutes = autoLockMinutes;
+    }
+    for (const key of ['notify_announcements', 'notify_info', 'notify_warning', 'notify_maintenance', 'notify_email'] as const) {
+      if (input[key] !== undefined) {
+        if (typeof input[key] !== 'boolean') {
+          throw new AuthServiceError(400, 'invalid_request', `${key} must be a boolean.`);
+        }
+        patch[key] = input[key];
+      }
     }
     const user = await this.store.findUserById(userId);
     if (user === null) {
       throw new AuthServiceError(401, 'unauthorized', 'A valid access token is required.');
     }
-    return this.store.upsertUserPreferences(userId, autoLockMinutes);
+    return this.store.upsertUserPreferences(userId, patch);
   }
 
   /** Updates the caller's display name and/or avatar URL; an empty string clears the field. */

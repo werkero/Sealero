@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { rateLimitKey, rateLimitWindow, retryAfterSeconds } from '../auth/rate-limit.js';
+import { ERROR_REPORT_IP_LIMIT, ERROR_REPORT_RATE_WINDOW_MS } from '../admin/error-log.js';
 import type {
   AccessOwnerStatus,
   AuthAuditLogInput,
@@ -13,6 +15,8 @@ import type {
   RateLimitWindow,
   RefreshOwnerStatus,
   RefreshTokenRecord,
+  UserPreferences,
+  UserPreferencesPatch,
 } from '../auth/types.js';
 import type { DeviceType } from '../auth/types.js';
 import type { PrivacyConsentStore } from '../auth/consent-types.js';
@@ -51,12 +55,45 @@ import type {
   AdminAuditMetadata,
   AdminAuditQuery,
   AdminConsoleReadStore,
+  AdminErrorLevel,
+  AdminErrorLog,
+  AdminErrorLogDetail,
+  AdminErrorLogQuery,
+  AdminErrorLogStore,
+  AdminErrorReportInput,
+  AdminErrorReportResult,
+  AdminAnnouncement,
+  AdminAnnouncementCreateInput,
+  AdminAnnouncementDetail,
+  AdminAnnouncementLevel,
+  AdminAnnouncementQuery,
+  AdminAnnouncementStatus,
+  AdminAnnouncementStore,
+  AdminAnnouncementTransitionResult,
+  AdminAnnouncementUpdateInput,
+  NotificationPreferences,
+  UserAnnouncement,
+  AdminHealth,
+  AdminHealthReadStore,
+  AdminJob,
+  AdminJobRun,
+  AdminJobRunQuery,
   AdminOverview,
   AdminOverviewTrend,
   AdminOverviewTrendDay,
   AdminPermission,
   AdminRole,
   AdminRoleStore,
+  AdminSecurityAlert,
+  AdminSecurityAlertQuery,
+  AdminSecurityDeviceQuery,
+  AdminSecurityDeviceRow,
+  AdminSecurityLoginQuery,
+  AdminSecurityLoginRow,
+  AdminSecurityOverview,
+  AdminSecurityReadStore,
+  AdminSecurityTrend,
+  AdminSecurityTrendDay,
   AdminSettingKey,
   DbDumpRow,
   DbDumpTables,
@@ -253,6 +290,169 @@ interface AdminLoginHistoryRow extends Record<string, unknown> {
   created_at: Date | string;
 }
 
+interface AdminReuseAlertRow extends Record<string, unknown> {
+  id: string;
+  user_id: string;
+  user_email: string;
+  user_display_name: string | null;
+  device_id: string | null;
+  device_name: string | null;
+  reuse_alerted_at: Date | string;
+}
+
+interface AdminSecurityLoginDbRow extends Record<string, unknown> {
+  id: string;
+  user_id: string | null;
+  user_email: string | null;
+  device_name: string | null;
+  ip_address: string | null;
+  user_agent: string | null;
+  result: 'success' | 'failed';
+  failure_code: string | null;
+  created_at: Date | string;
+}
+
+interface AdminSecurityDeviceDbRow extends Record<string, unknown> {
+  id: string;
+  user_id: string;
+  user_email: string;
+  device_name: string;
+  device_type: string;
+  created_at: string;
+  last_active_at: Date | string | null;
+}
+
+interface AdminJobRunRow extends Record<string, unknown> {
+  id: string;
+  job_name: string;
+  status: 'running' | 'success' | 'failed';
+  started_at: string;
+  finished_at: string | null;
+  rows_affected: number | null;
+  error: string | null;
+  triggered_by: 'cron' | 'manual';
+}
+
+function mapJobRun(row: AdminJobRunRow): AdminJobRun {
+  return {
+    id: row.id,
+    job_name: row.job_name,
+    status: row.status,
+    started_at: row.started_at,
+    finished_at: row.finished_at,
+    rows_affected: row.rows_affected,
+    error: row.error,
+    triggered_by: row.triggered_by,
+  };
+}
+
+interface AdminErrorLogRow extends Record<string, unknown> {
+  id: string;
+  fingerprint: string;
+  level: AdminErrorLevel;
+  message: string;
+  stack: string | null;
+  endpoint: string | null;
+  user_id: string | null;
+  metadata: Record<string, unknown> | string | null;
+  count: string | number | bigint;
+  first_seen_at: Date | string;
+  last_seen_at: Date | string;
+  status: 'open' | 'resolved';
+  resolved_by: string | null;
+  resolved_at: Date | string | null;
+}
+
+function parseErrorMetadata(value: AdminErrorLogRow['metadata']): Record<string, unknown> | null {
+  if (value === null) return null;
+  if (typeof value === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+        ? parsed as Record<string, unknown>
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  return value;
+}
+
+function mapErrorLog(row: AdminErrorLogRow): AdminErrorLog {
+  const firstSeenAt = adminTimestamp(row.first_seen_at);
+  const lastSeenAt = adminTimestamp(row.last_seen_at);
+  if (firstSeenAt === null || lastSeenAt === null) throw new Error('An error log must have first_seen_at and last_seen_at.');
+  return {
+    id: row.id,
+    fingerprint: row.fingerprint,
+    level: row.level,
+    message: row.message,
+    endpoint: row.endpoint,
+    count: adminInteger(row.count),
+    first_seen_at: firstSeenAt,
+    last_seen_at: lastSeenAt,
+    status: row.status,
+    resolved_by: row.resolved_by,
+    resolved_at: adminTimestamp(row.resolved_at),
+  };
+}
+
+function mapErrorLogDetail(row: AdminErrorLogRow): AdminErrorLogDetail {
+  return {
+    ...mapErrorLog(row),
+    stack: row.stack,
+    metadata: parseErrorMetadata(row.metadata),
+    user_id: row.user_id,
+  };
+}
+
+const ADMIN_ERROR_LOG_SELECT = `SELECT id, fingerprint, level, message, stack, endpoint, user_id, metadata,
+  count, first_seen_at, last_seen_at, status, resolved_by, resolved_at FROM error_logs`;
+
+interface AdminAnnouncementRow extends Record<string, unknown> {
+  id: string;
+  title: string;
+  body: string;
+  level: AdminAnnouncementLevel;
+  status: AdminAnnouncementStatus;
+  published_at: Date | string | null;
+  expires_at: Date | string | null;
+  created_by: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+  read_count: string | number | bigint;
+}
+
+interface AdminAnnouncementReadRow extends Record<string, unknown> {
+  user_id: string;
+  email: string | null;
+  read_at: Date | string;
+}
+
+function mapAnnouncement(row: AdminAnnouncementRow): AdminAnnouncement {
+  const createdAt = adminTimestamp(row.created_at);
+  const updatedAt = adminTimestamp(row.updated_at);
+  if (createdAt === null || updatedAt === null) throw new Error('An announcement must have created_at and updated_at.');
+  return {
+    id: row.id,
+    title: row.title,
+    body: row.body,
+    level: row.level,
+    status: row.status,
+    published_at: adminTimestamp(row.published_at),
+    expires_at: adminTimestamp(row.expires_at),
+    created_by: row.created_by,
+    created_at: createdAt,
+    updated_at: updatedAt,
+    read_count: adminInteger(row.read_count),
+  };
+}
+
+const ADMIN_ANNOUNCEMENT_SELECT = `SELECT a.id, a.title, a.body, a.level, a.status, a.published_at, a.expires_at,
+  a.created_by, a.created_at, a.updated_at,
+  (SELECT COUNT(*)::bigint FROM announcement_reads r WHERE r.announcement_id = a.id) AS read_count
+  FROM announcements a`;
+
 interface AdminAuditRow extends Record<string, unknown> {
   id: string;
   actor_user_id: string | null;
@@ -392,7 +592,7 @@ function adminInteger(value: string | number | bigint): number {
 }
 
 /**
- * The 16 tables of the encrypted database dump (System Design §5.2), in dump
+ * The 21 tables of the encrypted database dump (System Design §5.2), in dump
  * order, with the primary-key ordering that keeps every dump deterministic.
  */
 const DB_DUMP_TABLES: readonly { readonly name: string; readonly orderBy: string }[] = [
@@ -415,6 +615,10 @@ const DB_DUMP_TABLES: readonly { readonly name: string; readonly orderBy: string
   { name: 'oauth_auth_codes', orderBy: 'id' },
   { name: 'mcp_confirmations', orderBy: 'id' },
   { name: 'user_preferences', orderBy: 'user_id' },
+  { name: 'job_runs', orderBy: 'started_at, id' },
+  { name: 'error_logs', orderBy: 'last_seen_at, id' },
+  { name: 'announcements', orderBy: 'created_at, id' },
+  { name: 'announcement_reads', orderBy: 'announcement_id, user_id' },
 ];
 
 /** Normalizes one raw row for canonical JSON: dates become ISO 8601 strings. */
@@ -1311,7 +1515,7 @@ export interface SqlAuthStoreOptions {
 
 /** SQL implementation; the host supplies a transactional PostgreSQL-compatible driver. */
 export class SqlAuthStore implements AuthStore, VaultStore, VaultKeyStore, DeviceRevocationStore, DeviceListStore,
-  PrivacyConsentStore, AdminUserReadStore, AdminConsoleReadStore, AdminRoleStore, OAuthStore, McpConfirmationStore {
+  PrivacyConsentStore, AdminUserReadStore, AdminConsoleReadStore, AdminSecurityReadStore, AdminHealthReadStore, AdminErrorLogStore, AdminAnnouncementStore, AdminRoleStore, OAuthStore, McpConfirmationStore {
   constructor(
     private readonly database: TransactionalSqlDatabase,
     private readonly options: SqlAuthStoreOptions = {},
@@ -1330,20 +1534,72 @@ export class SqlAuthStore implements AuthStore, VaultStore, VaultKeyStore, Devic
     return row === null ? null : { id: row.id, email: row.email, display_name: row.display_name, avatar_url: row.avatar_url };
   }
 
-  async getUserPreferences(userId: string): Promise<{ readonly auto_lock_minutes: number } | null> {
-    const row = await first<{ auto_lock_minutes: number }>(this.database,
-      'SELECT auto_lock_minutes FROM user_preferences WHERE user_id = $1', [userId]);
-    return row === null ? null : { auto_lock_minutes: row.auto_lock_minutes };
+  async getUserPreferences(userId: string): Promise<UserPreferences | null> {
+    const row = await first<UserPreferences>(this.database,
+      'SELECT auto_lock_minutes, notify_announcements, notify_info, notify_warning, notify_maintenance, notify_email FROM user_preferences WHERE user_id = $1', [userId]);
+    return row === null ? null : {
+      auto_lock_minutes: row.auto_lock_minutes,
+      notify_announcements: row.notify_announcements,
+      notify_info: row.notify_info,
+      notify_warning: row.notify_warning,
+      notify_maintenance: row.notify_maintenance,
+      notify_email: row.notify_email,
+    };
   }
 
-  async upsertUserPreferences(userId: string, autoLockMinutes: number): Promise<{ readonly auto_lock_minutes: number }> {
-    const row = await first<{ auto_lock_minutes: number }>(this.database,
-      `INSERT INTO user_preferences (user_id, auto_lock_minutes) VALUES ($1, $2)
-       ON CONFLICT (user_id) DO UPDATE SET auto_lock_minutes = EXCLUDED.auto_lock_minutes
-       RETURNING auto_lock_minutes`,
-      [userId, autoLockMinutes]);
+  async upsertUserPreferences(userId: string, patch: UserPreferencesPatch): Promise<UserPreferences> {
+    const current = await this.getUserPreferences(userId);
+    const merged: UserPreferences = {
+      auto_lock_minutes: patch.auto_lock_minutes ?? current?.auto_lock_minutes ?? 15,
+      notify_announcements: patch.notify_announcements ?? current?.notify_announcements ?? true,
+      notify_info: patch.notify_info ?? current?.notify_info ?? true,
+      notify_warning: patch.notify_warning ?? current?.notify_warning ?? true,
+      notify_maintenance: patch.notify_maintenance ?? current?.notify_maintenance ?? true,
+      notify_email: patch.notify_email ?? current?.notify_email ?? false,
+    };
+    const row = await first<UserPreferences>(this.database,
+      `INSERT INTO user_preferences (user_id, auto_lock_minutes, notify_announcements, notify_info, notify_warning, notify_maintenance, notify_email) VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (user_id) DO UPDATE SET auto_lock_minutes = EXCLUDED.auto_lock_minutes, notify_announcements = EXCLUDED.notify_announcements, notify_info = EXCLUDED.notify_info, notify_warning = EXCLUDED.notify_warning, notify_maintenance = EXCLUDED.notify_maintenance, notify_email = EXCLUDED.notify_email
+       RETURNING auto_lock_minutes, notify_announcements, notify_info, notify_warning, notify_maintenance, notify_email`,
+      [userId, merged.auto_lock_minutes, merged.notify_announcements, merged.notify_info, merged.notify_warning, merged.notify_maintenance, merged.notify_email]);
     if (row === null) throw new Error('Failed to save user preferences.');
-    return { auto_lock_minutes: row.auto_lock_minutes };
+    return {
+      auto_lock_minutes: row.auto_lock_minutes,
+      notify_announcements: row.notify_announcements,
+      notify_info: row.notify_info,
+      notify_warning: row.notify_warning,
+      notify_maintenance: row.notify_maintenance,
+      notify_email: row.notify_email,
+    };
+  }
+
+  /** Notification flags for the announcement bell; no row means all on. */
+  async getNotificationPreferences(userId: string): Promise<NotificationPreferences> {
+    const preferences = await this.getUserPreferences(userId);
+    return {
+      notify_announcements: preferences?.notify_announcements ?? true,
+      notify_info: preferences?.notify_info ?? true,
+      notify_warning: preferences?.notify_warning ?? true,
+      notify_maintenance: preferences?.notify_maintenance ?? true,
+    };
+  }
+
+  /**
+   * Email recipients for a published announcement. The level column is
+   * picked from a fixed map (never from input), so the query stays safe.
+   */
+  async listAnnouncementEmailRecipients(level: AdminAnnouncementLevel): Promise<readonly string[]> {
+    const levelColumn: Record<AdminAnnouncementLevel, string> = {
+      info: 'notify_info',
+      warning: 'notify_warning',
+      maintenance: 'notify_maintenance',
+    };
+    const rows = await this.database.query<{ email: string }>(
+      `SELECT u.email FROM users u
+       JOIN user_preferences p ON p.user_id = u.id
+       WHERE p.notify_email = TRUE AND p.notify_announcements = TRUE AND p.${levelColumn[level]} = TRUE`,
+      []);
+    return rows.rows.map((row) => row.email);
   }
 
   async updateUserProfile(userId: string, patch: { readonly displayName?: string | null; readonly avatarUrl?: string | null }): Promise<{ readonly id: string; readonly email: string; readonly display_name: string | null; readonly avatar_url: string | null } | null> {
@@ -1656,15 +1912,13 @@ export class SqlAuthStore implements AuthStore, VaultStore, VaultKeyStore, Devic
       total_users: string | number | bigint;
       today_new_users: string | number | bigint;
       today_active_users: string | number | bigint;
-      total_devices: string | number | bigint;
     }>(this.database,
       `SELECT
          (SELECT COUNT(*)::bigint FROM users) AS total_users,
          (SELECT COUNT(*)::bigint FROM users WHERE created_at >= $1::timestamptz AND created_at < $2::timestamptz) AS today_new_users,
          (SELECT COUNT(DISTINCT user_id)::bigint FROM login_logs
           WHERE result = 'success' AND user_id IS NOT NULL
-            AND created_at >= $1::timestamptz AND created_at < $2::timestamptz) AS today_active_users,
-         (SELECT COUNT(*)::bigint FROM devices) AS total_devices`,
+            AND created_at >= $1::timestamptz AND created_at < $2::timestamptz) AS today_active_users`,
       [dayStart, dayEnd]);
     if (row === null) throw new Error('Admin overview query returned no row.');
     // Cleanup runs are recorded in server_settings by the maintenance
@@ -1684,10 +1938,6 @@ export class SqlAuthStore implements AuthStore, VaultStore, VaultKeyStore, Devic
       total_users: adminInteger(row.total_users),
       today_new_users: adminInteger(row.today_new_users),
       today_active_users: adminInteger(row.today_active_users),
-      total_devices: adminInteger(row.total_devices),
-      // Live connection-pool size for a pooled store (Neon); 1 for the
-      // single-connection local adapter. See SqlAuthStoreOptions.
-      db_connections: this.options.connectionCount?.() ?? 1,
       tombstone_cleanup: { last_cleanup_at: lastCleanupAt, last_cleanup_status: lastCleanupStatus },
     };
   }
@@ -1720,6 +1970,634 @@ export class SqlAuthStore implements AuthStore, VaultStore, VaultKeyStore, Devic
       result.push({ date: day, new_users: newByDay.get(day) ?? 0, active_users: activeByDay.get(day) ?? 0 });
     }
     return { days: result };
+  }
+
+  async getSecurityOverview(now: Date): Promise<AdminSecurityOverview> {
+    const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+    const row = await first<{
+      reuse_alerts_total: string | number | bigint;
+      reuse_alerts_today: string | number | bigint;
+      failed_logins_today: string | number | bigint;
+      active_devices: string | number | bigint;
+    }>(this.database,
+      `SELECT
+         (SELECT COUNT(*)::bigint FROM refresh_tokens WHERE reuse_alerted_at IS NOT NULL) AS reuse_alerts_total,
+         (SELECT COUNT(*)::bigint FROM refresh_tokens
+          WHERE reuse_alerted_at >= $1::timestamptz AND reuse_alerted_at < $2::timestamptz) AS reuse_alerts_today,
+         (SELECT COUNT(*)::bigint FROM login_logs
+          WHERE result = 'failed' AND created_at >= $1::timestamptz AND created_at < $2::timestamptz) AS failed_logins_today,
+         (SELECT COUNT(*)::bigint FROM devices WHERE revoked_at IS NULL) AS active_devices`,
+      [dayStart, dayEnd]);
+    if (row === null) throw new Error('Admin security overview query returned no row.');
+    return {
+      reuse_alerts_total: adminInteger(row.reuse_alerts_total),
+      reuse_alerts_today: adminInteger(row.reuse_alerts_today),
+      failed_logins_today: adminInteger(row.failed_logins_today),
+      active_devices: adminInteger(row.active_devices),
+    };
+  }
+
+  async getSecurityTrend(now: Date, days: number): Promise<AdminSecurityTrend> {
+    const todayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const rangeStart = new Date(todayStart.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
+    const rangeEnd = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000);
+    const failed = await this.database.query<{ day: string; count: string | number | bigint }>(
+      `SELECT TO_CHAR(DATE_TRUNC('day', created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day, COUNT(*)::bigint AS count
+       FROM login_logs
+       WHERE result = 'failed'
+         AND created_at >= $1::timestamptz AND created_at < $2::timestamptz
+       GROUP BY DATE_TRUNC('day', created_at AT TIME ZONE 'UTC')`,
+      [rangeStart, rangeEnd],
+    );
+    const reuse = await this.database.query<{ day: string; count: string | number | bigint }>(
+      `SELECT TO_CHAR(DATE_TRUNC('day', reuse_alerted_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS day, COUNT(*)::bigint AS count
+       FROM refresh_tokens
+       WHERE reuse_alerted_at IS NOT NULL
+         AND reuse_alerted_at >= $1::timestamptz AND reuse_alerted_at < $2::timestamptz
+       GROUP BY DATE_TRUNC('day', reuse_alerted_at AT TIME ZONE 'UTC')`,
+      [rangeStart, rangeEnd],
+    );
+    const failedByDay = new Map(failed.rows.map((row) => [row.day, adminInteger(row.count)]));
+    const reuseByDay = new Map(reuse.rows.map((row) => [row.day, adminInteger(row.count)]));
+    const result: AdminSecurityTrendDay[] = [];
+    for (let offset = 0; offset < days; offset += 1) {
+      const date = new Date(rangeStart.getTime() + offset * 24 * 60 * 60 * 1000);
+      const day = date.toISOString().slice(0, 10);
+      result.push({ date: day, failed_logins: failedByDay.get(day) ?? 0, reuse_alerts: reuseByDay.get(day) ?? 0 });
+    }
+    return { days: result };
+  }
+
+  async listReuseAlerts(query: AdminSecurityAlertQuery): Promise<AdminPage<AdminSecurityAlert> | null> {
+    if (query.cursor !== null) {
+      const cursorRow = await first<{ id: string }>(this.database,
+        'SELECT id FROM refresh_tokens WHERE id = $1 AND reuse_alerted_at IS NOT NULL', [query.cursor]);
+      if (cursorRow === null) return null;
+    }
+    const count = await first<{ total_count: string | number | bigint }>(this.database,
+      'SELECT COUNT(*)::bigint AS total_count FROM refresh_tokens WHERE reuse_alerted_at IS NOT NULL');
+    if (count === null) throw new Error('Admin reuse alert count query returned no row.');
+    const result = await this.database.query<AdminReuseAlertRow>(
+      `SELECT rt.id, rt.user_id, u.email AS user_email, u.display_name AS user_display_name,
+              rt.device_id, d.device_name, rt.reuse_alerted_at
+       FROM refresh_tokens rt
+       JOIN users u ON u.id = rt.user_id
+       LEFT JOIN devices d ON d.id = rt.device_id
+       WHERE rt.reuse_alerted_at IS NOT NULL
+         AND ($1::uuid IS NULL OR (rt.reuse_alerted_at, rt.id) < (
+           SELECT c.reuse_alerted_at, c.id FROM refresh_tokens c WHERE c.id = $1::uuid
+         ))
+       ORDER BY rt.reuse_alerted_at DESC, rt.id DESC
+       LIMIT $2`,
+      [query.cursor, query.limit + 1],
+    );
+    const hasMore = result.rows.length > query.limit;
+    const items: AdminSecurityAlert[] = result.rows.slice(0, query.limit).map((row) => {
+      const reuseAlertedAt = adminTimestamp(row.reuse_alerted_at);
+      if (reuseAlertedAt === null) throw new Error('A reuse alert must have reuse_alerted_at.');
+      return {
+        id: row.id,
+        type: 'refresh_reuse',
+        user_id: row.user_id,
+        user_email: row.user_email,
+        user_display_name: row.user_display_name,
+        device_id: row.device_id,
+        device_name: row.device_name,
+        reuse_alerted_at: reuseAlertedAt,
+      };
+    });
+    return {
+      items,
+      total_count: adminInteger(count.total_count),
+      has_more: hasMore,
+      next_cursor: hasMore ? (items.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  async listSecurityLogins(query: AdminSecurityLoginQuery): Promise<AdminPage<AdminSecurityLoginRow> | null> {
+    if (query.cursor !== null) {
+      const cursorRow = await first<{ id: string }>(this.database,
+        'SELECT id FROM login_logs WHERE id = $1', [query.cursor]);
+      if (cursorRow === null) return null;
+    }
+    const resultFilter = query.result === 'all' ? null : query.result;
+    const searchFilter = query.search === null || query.search.trim() === '' ? null : `%${query.search.trim()}%`;
+    const filterSql = `
+      WHERE ($1::text IS NULL OR ll.result = $1)
+        AND ($2::text IS NULL OR u.email ILIKE $2 OR ll.ip_address ILIKE $2)
+        AND ($3::timestamptz IS NULL OR ll.created_at >= $3::timestamptz)
+        AND ($4::timestamptz IS NULL OR ll.created_at <= $4::timestamptz)`;
+    const filters = [resultFilter, searchFilter, query.from, query.to] as const;
+    const count = await first<{ total_count: string | number | bigint }>(this.database,
+      `SELECT COUNT(*)::bigint AS total_count FROM login_logs ll LEFT JOIN users u ON u.id = ll.user_id ${filterSql}`, filters);
+    if (count === null) throw new Error('Admin security login count query returned no row.');
+    const result = await this.database.query<AdminSecurityLoginDbRow>(
+      `SELECT ll.id, ll.user_id, u.email AS user_email, ll.device_name, ll.ip_address, ll.user_agent,
+              ll.result, ll.failure_code, ll.created_at
+       FROM login_logs ll
+       LEFT JOIN users u ON u.id = ll.user_id
+       ${filterSql}
+         AND ($5::uuid IS NULL OR (ll.created_at, ll.id) < (
+           SELECT c.created_at, c.id FROM login_logs c WHERE c.id = $5::uuid
+         ))
+       ORDER BY ll.created_at DESC, ll.id DESC
+       LIMIT $6`,
+      [...filters, query.cursor, query.limit + 1],
+    );
+    const hasMore = result.rows.length > query.limit;
+    const items: AdminSecurityLoginRow[] = result.rows.slice(0, query.limit).map((row) => {
+      const createdAt = adminTimestamp(row.created_at);
+      if (createdAt === null) throw new Error('A security login entry must have created_at.');
+      return {
+        id: row.id,
+        user_id: row.user_id,
+        user_email: row.user_email,
+        device_name: row.device_name,
+        ip_address: row.ip_address,
+        user_agent: row.user_agent,
+        result: row.result,
+        failure_code: row.failure_code,
+        created_at: createdAt,
+      };
+    });
+    return {
+      items,
+      total_count: adminInteger(count.total_count),
+      has_more: hasMore,
+      next_cursor: hasMore ? (items.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  async listSecurityDevices(query: AdminSecurityDeviceQuery): Promise<AdminPage<AdminSecurityDeviceRow> | null> {
+    if (query.cursor !== null) {
+      const cursorRow = await first<{ id: string }>(this.database,
+        'SELECT id FROM devices WHERE id = $1', [query.cursor]);
+      if (cursorRow === null) return null;
+    }
+    const searchFilter = query.search === null || query.search.trim() === '' ? null : `%${query.search.trim()}%`;
+    const filterSql = `
+      WHERE d.revoked_at IS NULL
+        AND ($1::text IS NULL OR u.email ILIKE $1 OR d.device_name ILIKE $1)`;
+    const count = await first<{ total_count: string | number | bigint }>(this.database,
+      `SELECT COUNT(*)::bigint AS total_count FROM devices d JOIN users u ON u.id = d.user_id ${filterSql}`, [searchFilter]);
+    if (count === null) throw new Error('Admin security device count query returned no row.');
+    const result = await this.database.query<AdminSecurityDeviceDbRow>(
+      `SELECT d.id, d.user_id, u.email AS user_email, d.device_name, d.device_type,
+              to_char(d.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
+              GREATEST(login.last_successful_login_at, vault.last_vault_write_at) AS last_active_at
+       FROM devices d
+       JOIN users u ON u.id = d.user_id
+       LEFT JOIN LATERAL (
+         SELECT MAX(ll.created_at) AS last_successful_login_at
+         FROM login_logs ll
+         WHERE ll.user_id = d.user_id AND ll.device_id = d.id AND ll.result = 'success'
+       ) login ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT MAX(GREATEST(v.updated_at, v.deleted_at)) AS last_vault_write_at
+         FROM vault_items v
+         WHERE v.user_id = d.user_id AND (v.device_id = d.id OR v.deleted_by_device_id = d.id::text)
+       ) vault ON TRUE
+       ${filterSql}
+         AND ($2::uuid IS NULL OR (d.created_at, d.id) < (
+           SELECT c.created_at, c.id FROM devices c WHERE c.id = $2::uuid
+         ))
+       ORDER BY d.created_at DESC, d.id DESC
+       LIMIT $3`,
+      [searchFilter, query.cursor, query.limit + 1],
+    );
+    const hasMore = result.rows.length > query.limit;
+    const items: AdminSecurityDeviceRow[] = result.rows.slice(0, query.limit).map((row) => {
+      const deviceType = row.device_type;
+      if (deviceType !== 'app' && deviceType !== 'extension' && deviceType !== 'web') {
+        throw new Error('A security device has an unknown device_type.');
+      }
+      return {
+        id: row.id,
+        user_id: row.user_id,
+        user_email: row.user_email,
+        device_name: row.device_name,
+        device_type: deviceType,
+        created_at: row.created_at,
+        last_active_at: adminTimestamp(row.last_active_at),
+      };
+    });
+    return {
+      items,
+      total_count: adminInteger(count.total_count),
+      has_more: hasMore,
+      next_cursor: hasMore ? (items.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  /**
+   * System health snapshot (SD §5.2). Probes are light: one SELECT 1 with
+   * latency, plus best-effort detail queries (table count, DB size) that
+   * degrade the database component instead of failing the whole snapshot.
+   * The API component is ok whenever this handler runs at all.
+   */
+  async getAdminHealth(now: Date): Promise<AdminHealth> {
+    const dbStart = Date.now();
+    let dbLatencyMs: number | null = null;
+    let dbDown = false;
+    try {
+      await this.database.query('SELECT 1');
+      dbLatencyMs = Date.now() - dbStart;
+    } catch {
+      dbDown = true;
+    }
+    let tableCount: number | null = null;
+    let dbSizeBytes: number | null = null;
+    if (!dbDown) {
+      try {
+        const tables = await first<{ count: string | number | bigint }>(this.database,
+          `SELECT COUNT(*)::bigint AS count FROM information_schema.tables WHERE table_schema = 'public'`);
+        tableCount = tables === null ? null : adminInteger(tables.count);
+      } catch { /* detail only; the probe already passed */ }
+      try {
+        const size = await first<{ size: string | number | bigint }>(this.database,
+          'SELECT pg_database_size(current_database())::bigint AS size');
+        dbSizeBytes = size === null ? null : adminInteger(size.size);
+      } catch { /* detail only; the probe already passed */ }
+    }
+    const settings = await this.listAdminSettings();
+    const smtpPass = settings['smtp_pass'];
+    const smtpConfigured = typeof smtpPass === 'string' && smtpPass.trim() !== '';
+    const connections = this.options.connectionCount?.() ?? 1;
+    const formatBytes = (bytes: number): string => {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    };
+    const dbDetail = dbDown
+      ? 'SELECT 1 失败'
+      : [
+          tableCount === null ? null : `${tableCount} 张表`,
+          `${connections} 个连接`,
+          dbSizeBytes === null ? null : formatBytes(dbSizeBytes),
+          dbLatencyMs === null ? null : `${dbLatencyMs} ms`,
+        ].filter((part): part is string => part !== null).join(' · ') || null;
+    const components: AdminHealth['components'] = [
+      { name: 'api', status: 'ok', latency_ms: null, detail: '服务正常响应' },
+      {
+        name: 'database',
+        status: dbDown ? 'down' : tableCount === null || dbSizeBytes === null ? 'degraded' : 'ok',
+        latency_ms: dbLatencyMs,
+        detail: dbDetail,
+      },
+      {
+        name: 'email',
+        status: smtpConfigured ? 'ok' : 'degraded',
+        latency_ms: null,
+        detail: smtpConfigured ? 'SMTP 已配置' : 'SMTP 密码未配置',
+      },
+      {
+        name: 'storage',
+        status: dbSizeBytes === null ? 'degraded' : 'ok',
+        latency_ms: null,
+        detail: dbSizeBytes === null ? '无法读取数据库大小' : `数据库 ${formatBytes(dbSizeBytes)}`,
+      },
+    ];
+    const worst = components.some((c) => c.status === 'down') ? 'down'
+      : components.some((c) => c.status === 'degraded') ? 'degraded' : 'ok';
+    return { status: worst, checked_at: now.toISOString(), components };
+  }
+
+  /** The job registry lives in code; only runs are stored (job_runs). */
+  async listJobs(): Promise<readonly AdminJob[]> {
+    const lastRun = await first<AdminJobRunRow>(this.database,
+      `SELECT id, job_name, status,
+              to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS started_at,
+              to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS finished_at,
+              rows_affected, error, triggered_by
+       FROM job_runs WHERE job_name = $1 ORDER BY started_at DESC, id DESC LIMIT 1`,
+      ['tombstone_cleanup']);
+    return [{
+      name: 'tombstone_cleanup',
+      description: '墓碑清理与过期授权码删除',
+      schedule: '每天 03:00 UTC',
+      last_run: lastRun === null ? null : mapJobRun(lastRun),
+    }];
+  }
+
+  async listJobRuns(jobName: string, query: AdminJobRunQuery): Promise<AdminPage<AdminJobRun> | null> {
+    if (query.cursor !== null) {
+      const cursorRow = await first<{ id: string }>(this.database,
+        'SELECT id FROM job_runs WHERE id = $1', [query.cursor]);
+      if (cursorRow === null) return null;
+    }
+    const count = await first<{ total_count: string | number | bigint }>(this.database,
+      'SELECT COUNT(*)::bigint AS total_count FROM job_runs WHERE job_name = $1', [jobName]);
+    if (count === null) throw new Error('Admin job run count query returned no row.');
+    const result = await this.database.query<AdminJobRunRow>(
+      `SELECT id, job_name, status,
+              to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS started_at,
+              to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS finished_at,
+              rows_affected, error, triggered_by
+       FROM job_runs
+       WHERE job_name = $1
+         AND ($2::uuid IS NULL OR (started_at, id) < (
+           SELECT r.started_at, r.id FROM job_runs r WHERE r.id = $2::uuid
+         ))
+       ORDER BY started_at DESC, id DESC
+       LIMIT $3`,
+      [jobName, query.cursor, query.limit + 1],
+    );
+    const hasMore = result.rows.length > query.limit;
+    const items = result.rows.slice(0, query.limit).map((row) => mapJobRun(row));
+    return {
+      items,
+      total_count: adminInteger(count.total_count),
+      has_more: hasMore,
+      next_cursor: hasMore ? (items.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  async insertJobRun(run: {
+    readonly job_name: string;
+    readonly status: 'success' | 'failed';
+    readonly started_at: Date;
+    readonly finished_at: Date;
+    readonly rows_affected: number | null;
+    readonly error: string | null;
+    readonly triggered_by: 'cron' | 'manual';
+  }): Promise<void> {
+    await this.database.query(
+      `INSERT INTO job_runs (job_name, status, started_at, finished_at, rows_affected, error, triggered_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [run.job_name, run.status, run.started_at, run.finished_at, run.rows_affected, run.error, run.triggered_by],
+    );
+  }
+
+  async checkErrorReportRateLimit(ipAddress: string, now: Date): Promise<{ limited: boolean; retryAfterSeconds: number }> {
+    const window = rateLimitWindow('error_report_ip', rateLimitKey(ipAddress), now, ERROR_REPORT_RATE_WINDOW_MS);
+    const count = await this.transaction(async (transaction) => transaction.incrementRateLimit(window));
+    return { limited: count > ERROR_REPORT_IP_LIMIT, retryAfterSeconds: retryAfterSeconds(window, now) };
+  }
+
+  async reportError(input: AdminErrorReportInput, now: Date): Promise<AdminErrorReportResult> {
+    const row = await first<{ id: string; count: string | number | bigint }>(this.database,
+      `INSERT INTO error_logs (fingerprint, level, message, stack, endpoint, user_id, metadata,
+         count, first_seen_at, last_seen_at, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, 1, $8, $8, 'open')
+       ON CONFLICT (fingerprint) DO UPDATE
+         SET count = error_logs.count + 1, last_seen_at = EXCLUDED.last_seen_at
+       RETURNING id, count`,
+      [input.fingerprint, input.level, input.message, input.stack, input.endpoint, input.user_id,
+        input.metadata === null ? null : JSON.stringify(input.metadata), now]);
+    if (row === null) throw new Error('Admin error report upsert returned no row.');
+    return { id: row.id, fingerprint: input.fingerprint, count: adminInteger(row.count) };
+  }
+
+  async listErrorLogs(query: AdminErrorLogQuery): Promise<AdminPage<AdminErrorLog> | null> {
+    if (query.cursor !== null) {
+      const cursorRow = await first<{ id: string }>(this.database,
+        'SELECT id FROM error_logs WHERE id = $1', [query.cursor]);
+      if (cursorRow === null) return null;
+    }
+    const statusFilter = query.status === 'all' ? null : query.status;
+    const levelFilter = query.level === 'all' ? null : query.level;
+    const searchFilter = query.search === null || query.search.trim() === '' ? null : `%${query.search.trim()}%`;
+    const filterSql = `
+      WHERE ($1::text IS NULL OR status = $1)
+        AND ($2::text IS NULL OR level = $2)
+        AND ($3::text IS NULL OR message ILIKE $3)`;
+    const filters = [statusFilter, levelFilter, searchFilter] as const;
+    const count = await first<{ total_count: string | number | bigint }>(this.database,
+      `SELECT COUNT(*)::bigint AS total_count FROM error_logs ${filterSql}`, filters);
+    if (count === null) throw new Error('Admin error log count query returned no row.');
+    const result = await this.database.query<AdminErrorLogRow>(
+      `${ADMIN_ERROR_LOG_SELECT} ${filterSql}
+         AND ($4::uuid IS NULL OR (last_seen_at, id) < (
+           SELECT e.last_seen_at, e.id FROM error_logs e WHERE e.id = $4::uuid
+         ))
+       ORDER BY last_seen_at DESC, id DESC
+       LIMIT $5`,
+      [...filters, query.cursor, query.limit + 1],
+    );
+    const hasMore = result.rows.length > query.limit;
+    const items = result.rows.slice(0, query.limit).map((row) => mapErrorLog(row));
+    return {
+      items,
+      total_count: adminInteger(count.total_count),
+      has_more: hasMore,
+      next_cursor: hasMore ? (items.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  async getErrorLog(id: string): Promise<AdminErrorLogDetail | null> {
+    const row = await first<AdminErrorLogRow>(this.database,
+      `${ADMIN_ERROR_LOG_SELECT} WHERE id = $1`, [id]);
+    return row === null ? null : mapErrorLogDetail(row);
+  }
+
+  async resolveErrorLog(id: string, adminId: string, now: Date): Promise<AdminErrorLogDetail | null> {
+    const row = await first<AdminErrorLogRow>(this.database,
+      `UPDATE error_logs SET status = 'resolved', resolved_by = $2, resolved_at = $3
+       WHERE id = $1
+       RETURNING id, fingerprint, level, message, stack, endpoint, user_id, metadata,
+         count, first_seen_at, last_seen_at, status, resolved_by, resolved_at`,
+      [id, adminId, now]);
+    return row === null ? null : mapErrorLogDetail(row);
+  }
+
+  async reopenErrorLog(id: string): Promise<AdminErrorLogDetail | null> {
+    const row = await first<AdminErrorLogRow>(this.database,
+      `UPDATE error_logs SET status = 'open', resolved_by = NULL, resolved_at = NULL
+       WHERE id = $1
+       RETURNING id, fingerprint, level, message, stack, endpoint, user_id, metadata,
+         count, first_seen_at, last_seen_at, status, resolved_by, resolved_at`,
+      [id]);
+    return row === null ? null : mapErrorLogDetail(row);
+  }
+
+  async deleteOldErrorLogs(before: Date): Promise<number> {
+    const result = await this.database.query<{ count: string | number | bigint }>(
+      `DELETE FROM error_logs WHERE last_seen_at < $1 RETURNING 1`,
+      [before]);
+    return result.rows.length;
+  }
+
+  async listAnnouncements(query: AdminAnnouncementQuery): Promise<AdminPage<AdminAnnouncement> | null> {
+    if (query.cursor !== null) {
+      const cursorRow = await first<{ id: string }>(this.database,
+        'SELECT id FROM announcements WHERE id = $1', [query.cursor]);
+      if (cursorRow === null) return null;
+    }
+    const statusFilter = query.status === 'all' ? null : query.status;
+    const filterSql = 'WHERE ($1::text IS NULL OR a.status = $1)';
+    const count = await first<{ total_count: string | number | bigint }>(this.database,
+      `SELECT COUNT(*)::bigint AS total_count FROM announcements a ${filterSql}`, [statusFilter]);
+    if (count === null) throw new Error('Admin announcement count query returned no row.');
+    const result = await this.database.query<AdminAnnouncementRow>(
+      `${ADMIN_ANNOUNCEMENT_SELECT} ${filterSql}
+         AND ($2::uuid IS NULL OR (a.created_at, a.id) < (
+           SELECT a2.created_at, a2.id FROM announcements a2 WHERE a2.id = $2::uuid
+         ))
+       ORDER BY a.created_at DESC, a.id DESC
+       LIMIT $3`,
+      [statusFilter, query.cursor, query.limit + 1],
+    );
+    const hasMore = result.rows.length > query.limit;
+    const items = result.rows.slice(0, query.limit).map((row) => mapAnnouncement(row));
+    return {
+      items,
+      total_count: adminInteger(count.total_count),
+      has_more: hasMore,
+      next_cursor: hasMore ? (items.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  async getAnnouncement(id: string): Promise<AdminAnnouncementDetail | null> {
+    const row = await first<AdminAnnouncementRow>(this.database,
+      `${ADMIN_ANNOUNCEMENT_SELECT} WHERE a.id = $1`, [id]);
+    if (row === null) return null;
+    const reads = await this.database.query<AdminAnnouncementReadRow>(
+      `SELECT r.user_id, u.email, r.read_at FROM announcement_reads r
+       LEFT JOIN users u ON u.id = r.user_id
+       WHERE r.announcement_id = $1
+       ORDER BY r.read_at DESC LIMIT 100`,
+      [id]);
+    return {
+      ...mapAnnouncement(row),
+      reads: reads.rows.map((read) => {
+        const readAt = adminTimestamp(read.read_at);
+        if (readAt === null) throw new Error('An announcement read must have read_at.');
+        return { user_id: read.user_id, email: read.email, read_at: readAt };
+      }),
+    };
+  }
+
+  async createAnnouncement(input: AdminAnnouncementCreateInput, adminId: string, now: Date): Promise<AdminAnnouncement> {
+    const row = await first<AdminAnnouncementRow>(this.database,
+      `INSERT INTO announcements (title, body, level, status, expires_at, created_by, created_at, updated_at)
+       VALUES ($1, $2, $3, 'draft', $4, $5, $6, $6)
+       RETURNING id, title, body, level, status, published_at, expires_at, created_by, created_at, updated_at,
+         0::bigint AS read_count`,
+      [input.title, input.body, input.level, input.expires_at, adminId, now]);
+    if (row === null) throw new Error('Announcement insert returned no row.');
+    return mapAnnouncement(row);
+  }
+
+  async updateAnnouncement(id: string, input: AdminAnnouncementUpdateInput, now: Date): Promise<AdminAnnouncementTransitionResult> {
+    const sets: string[] = ['updated_at = $2'];
+    const values: unknown[] = [id, now];
+    let nextParam = 3;
+    if (input.title !== undefined) { sets.push(`title = $${nextParam}`); values.push(input.title); nextParam += 1; }
+    if (input.body !== undefined) { sets.push(`body = $${nextParam}`); values.push(input.body); nextParam += 1; }
+    if (input.level !== undefined) { sets.push(`level = $${nextParam}`); values.push(input.level); nextParam += 1; }
+    if (input.expires_at !== undefined) { sets.push(`expires_at = $${nextParam}`); values.push(input.expires_at); nextParam += 1; }
+    const row = await first<AdminAnnouncementRow & { status: AdminAnnouncementStatus }>(this.database,
+      `UPDATE announcements SET ${sets.join(', ')}
+       WHERE id = $1 AND status <> 'archived'
+       RETURNING id, title, body, level, status, published_at, expires_at, created_by, created_at, updated_at,
+         (SELECT COUNT(*)::bigint FROM announcement_reads r WHERE r.announcement_id = announcements.id) AS read_count`,
+      values);
+    if (row !== null) return { outcome: 'success', announcement: mapAnnouncement(row) };
+    const existing = await first<{ status: AdminAnnouncementStatus }>(this.database,
+      'SELECT status FROM announcements WHERE id = $1', [id]);
+    if (existing === null) return { outcome: 'not_found' };
+    return { outcome: 'archived' };
+  }
+
+  async publishAnnouncement(id: string, now: Date): Promise<AdminAnnouncementTransitionResult> {
+    const row = await first<AdminAnnouncementRow>(this.database,
+      `UPDATE announcements SET status = 'published', published_at = $2, updated_at = $2
+       WHERE id = $1 AND status <> 'archived'
+       RETURNING id, title, body, level, status, published_at, expires_at, created_by, created_at, updated_at,
+         (SELECT COUNT(*)::bigint FROM announcement_reads r WHERE r.announcement_id = announcements.id) AS read_count`,
+      [id, now]);
+    if (row !== null) return { outcome: 'success', announcement: mapAnnouncement(row) };
+    const existing = await first<{ status: AdminAnnouncementStatus }>(this.database,
+      'SELECT status FROM announcements WHERE id = $1', [id]);
+    if (existing === null) return { outcome: 'not_found' };
+    return { outcome: 'archived' };
+  }
+
+  async unpublishAnnouncement(id: string): Promise<AdminAnnouncementTransitionResult> {
+    const row = await first<AdminAnnouncementRow>(this.database,
+      `UPDATE announcements SET status = 'draft', published_at = NULL, updated_at = now()
+       WHERE id = $1 AND status <> 'archived'
+       RETURNING id, title, body, level, status, published_at, expires_at, created_by, created_at, updated_at,
+         (SELECT COUNT(*)::bigint FROM announcement_reads r WHERE r.announcement_id = announcements.id) AS read_count`,
+      [id]);
+    if (row !== null) return { outcome: 'success', announcement: mapAnnouncement(row) };
+    const existing = await first<{ status: AdminAnnouncementStatus }>(this.database,
+      'SELECT status FROM announcements WHERE id = $1', [id]);
+    if (existing === null) return { outcome: 'not_found' };
+    return { outcome: 'archived' };
+  }
+
+  async archiveAnnouncement(id: string): Promise<AdminAnnouncementTransitionResult> {
+    const row = await first<AdminAnnouncementRow>(this.database,
+      `UPDATE announcements SET status = 'archived', updated_at = now()
+       WHERE id = $1
+       RETURNING id, title, body, level, status, published_at, expires_at, created_by, created_at, updated_at,
+         (SELECT COUNT(*)::bigint FROM announcement_reads r WHERE r.announcement_id = announcements.id) AS read_count`,
+      [id]);
+    if (row !== null) return { outcome: 'success', announcement: mapAnnouncement(row) };
+    return { outcome: 'not_found' };
+  }
+
+  async listUnreadAnnouncements(userId: string, now: Date): Promise<readonly UserAnnouncement[]> {
+    return this.listUserAnnouncements(userId, now, false);
+  }
+
+  async listReadAnnouncements(userId: string, now: Date): Promise<readonly UserAnnouncement[]> {
+    return this.listUserAnnouncements(userId, now, true);
+  }
+
+  private async listUserAnnouncements(userId: string, now: Date, read: boolean): Promise<readonly UserAnnouncement[]> {
+    const result = await this.database.query<AdminAnnouncementRow>(
+      `SELECT a.id, a.title, a.body, a.level, a.status, a.published_at, a.expires_at,
+         a.created_by, a.created_at, a.updated_at, 0::bigint AS read_count
+       FROM announcements a
+       WHERE a.status = 'published'
+         AND a.published_at IS NOT NULL AND a.published_at <= $2
+         AND (a.expires_at IS NULL OR a.expires_at > $2)
+         AND ${read ? '' : 'NOT '}EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = a.id AND r.user_id = $1)
+       ORDER BY a.published_at DESC, a.id DESC`,
+      [userId, now]);
+    return result.rows.map((row) => {
+      const publishedAt = adminTimestamp(row.published_at);
+      if (publishedAt === null) throw new Error('A published announcement must have published_at.');
+      return {
+        id: row.id,
+        title: row.title,
+        body: row.body,
+        level: row.level,
+        published_at: publishedAt,
+        expires_at: adminTimestamp(row.expires_at),
+      };
+    });
+  }
+
+  async markAnnouncementRead(announcementId: string, userId: string, now: Date): Promise<{ announcement_id: string; read_at: string } | null> {
+    const published = await first<{ id: string }>(this.database,
+      `SELECT id FROM announcements
+       WHERE id = $1 AND status = 'published'
+         AND published_at IS NOT NULL AND published_at <= $2
+         AND (expires_at IS NULL OR expires_at > $2)`,
+      [announcementId, now]);
+    if (published === null) return null;
+    const row = await first<{ read_at: Date | string }>(this.database,
+      `INSERT INTO announcement_reads (announcement_id, user_id, read_at)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (announcement_id, user_id) DO NOTHING
+       RETURNING read_at`,
+      [announcementId, userId, now]);
+    if (row !== null) {
+      const readAt = adminTimestamp(row.read_at);
+      if (readAt === null) throw new Error('An announcement read must have read_at.');
+      return { announcement_id: announcementId, read_at: readAt };
+    }
+    const existing = await first<{ read_at: Date | string }>(this.database,
+      'SELECT read_at FROM announcement_reads WHERE announcement_id = $1 AND user_id = $2',
+      [announcementId, userId]);
+    if (existing === null) return null;
+    const readAt = adminTimestamp(existing.read_at);
+    if (readAt === null) throw new Error('An announcement read must have read_at.');
+    return { announcement_id: announcementId, read_at: readAt };
   }
 
   private async findAdminUserSummary(userId: string): Promise<AdminUserSummary | null> {

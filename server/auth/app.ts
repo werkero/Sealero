@@ -25,6 +25,18 @@ import type { AdminUserReadStore } from '../admin/types.js';
 import { createAdminUserRoutes } from '../admin/users.js';
 import { AdminConsoleService } from '../admin/console-service.js';
 import type { AdminConsoleReadStore } from '../admin/types.js';
+import type { AdminHealthReadStore } from '../admin/types.js';
+import type { AdminErrorLogStore } from '../admin/types.js';
+import type { AdminSecurityReadStore } from '../admin/types.js';
+import { AdminHealthService } from '../admin/health-service.js';
+import { createAdminHealthRoutes } from '../admin/health.js';
+import { AdminErrorService } from '../admin/error-service.js';
+import { createAdminErrorRoutes, createErrorReportRoutes } from '../admin/errors.js';
+import { AdminAnnouncementService } from '../admin/announcement-service.js';
+import { createAdminAnnouncementRoutes, createUserAnnouncementRoutes } from '../admin/announcements.js';
+import type { AdminAnnouncementStore, AnnouncementNotifier } from '../admin/types.js';
+import { AdminSecurityService } from '../admin/security-service.js';
+import { createAdminSecurityRoutes } from '../admin/security.js';
 import type { AdminRoleStore } from '../admin/types.js';
 import { createAdminConsoleRoutes } from '../admin/console.js';
 import { AdminRoleService } from '../admin/admin-role-service.js';
@@ -42,9 +54,15 @@ import { createMcpConfirmationRoutes } from '../routes/mcp-confirmations.js';
 
 export interface AuthenticatedAppDependencies {
   readonly store: AuthStore & VaultStore & VaultKeyStore & DeviceRevocationStore & DeviceListStore &
-    PrivacyConsentStore & AdminUserReadStore & AdminConsoleReadStore & AdminRoleStore & OAuthStore & McpConfirmationStore;
+    PrivacyConsentStore & AdminUserReadStore & AdminConsoleReadStore & AdminSecurityReadStore & AdminHealthReadStore & AdminErrorLogStore & AdminAnnouncementStore & AdminRoleStore & OAuthStore & McpConfirmationStore;
   readonly jwtKeys: JwtKeySet;
   readonly notifications: AuthNotification;
+  /**
+   * Sends published announcements by email. Optional: when absent (local
+   * dev, tests without mail), publishing still works and skips email.
+   * Deployment passes the same SmtpNotifications instance as `notifications`.
+   */
+  readonly announcementNotifier?: AnnouncementNotifier;
   readonly authCodeHmacSecret: string;
   /** Explicit only for local/test app construction; deployment loads this from release.json. */
   readonly policyVersion?: string;
@@ -117,6 +135,8 @@ export function createAuthenticatedApp(
     siteOrigin: dependencies.siteOrigin ?? dependencies.jwtKeys.issuer,
     allowInsecureHttp: dependencies.allowInsecureHttp ?? false,
   }));
+  const adminErrorService = new AdminErrorService(dependencies.store, dependencies.serviceOptions?.now);
+  routes.route('/errors', createErrorReportRoutes(adminErrorService, dependencies.store, dependencies.jwtKeys, dependencies.serviceOptions?.now));
   const securedRoutes = new Hono<AuthenticatedEnvironment>();
   securedRoutes.use('*', requireAccessToken(dependencies.jwtKeys, dependencies.store, dependencies.serviceOptions?.now));
   securedRoutes.route('/auth', createSensitiveAuthRoutes(service, {
@@ -133,6 +153,22 @@ export function createAuthenticatedApp(
     allowInsecureHttp: dependencies.allowInsecureHttp ?? false,
   }));
   securedRoutes.route('/admin', createAdminConsoleRoutes(adminConsoleService, dependencies.store, {
+    allowInsecureHttp: dependencies.allowInsecureHttp ?? false,
+  }));
+  const adminSecurityService = new AdminSecurityService(dependencies.store, dependencies.serviceOptions?.now);
+  securedRoutes.route('/admin', createAdminSecurityRoutes(adminSecurityService, dependencies.store));
+  const adminHealthService = new AdminHealthService(dependencies.store, dependencies.serviceOptions?.now);
+  securedRoutes.route('/admin', createAdminHealthRoutes(adminHealthService, dependencies.store, {
+    allowInsecureHttp: dependencies.allowInsecureHttp ?? false,
+  }));
+  securedRoutes.route('/admin', createAdminErrorRoutes(adminErrorService, dependencies.store, {
+    allowInsecureHttp: dependencies.allowInsecureHttp ?? false,
+  }));
+  const adminAnnouncementService = new AdminAnnouncementService(dependencies.store, dependencies.serviceOptions?.now, dependencies.announcementNotifier);
+  securedRoutes.route('/admin', createAdminAnnouncementRoutes(adminAnnouncementService, dependencies.store, {
+    allowInsecureHttp: dependencies.allowInsecureHttp ?? false,
+  }));
+  securedRoutes.route('/announcements', createUserAnnouncementRoutes(adminAnnouncementService, {
     allowInsecureHttp: dependencies.allowInsecureHttp ?? false,
   }));
   const adminRoleService = new AdminRoleService(dependencies.store);

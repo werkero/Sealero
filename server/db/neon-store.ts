@@ -102,7 +102,7 @@ export class NeonAuthDatabase implements TransactionalSqlDatabase {
     }
   }
 
-  /** Live connection count for `GET /v1/admin/overview` (`db_connections`). */
+  /** Live connection count for `GET /v1/admin/health` (database detail). */
   get connectionCount(): number {
     return this.pool.totalCount;
   }

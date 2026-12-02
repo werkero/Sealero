@@ -252,14 +252,34 @@ export interface AuthTransaction {
   insertLoginLog(input: LoginLogInput): Promise<void>;
 }
 
+/** One user's preference row (SD §3.1 user_preferences). Bell flags default to true; email is opt-in (default false). */
+export type UserPreferences = {
+  readonly auto_lock_minutes: number;
+  readonly notify_announcements: boolean;
+  readonly notify_info: boolean;
+  readonly notify_warning: boolean;
+  readonly notify_maintenance: boolean;
+  readonly notify_email: boolean;
+}
+
+/** Partial preference update: only the fields present are changed. */
+export type UserPreferencesPatch = {
+  auto_lock_minutes?: number;
+  notify_announcements?: boolean;
+  notify_info?: boolean;
+  notify_warning?: boolean;
+  notify_maintenance?: boolean;
+  notify_email?: boolean;
+}
+
 export interface AuthStore {
   findUserByEmail(email: string): Promise<AuthUser | null>;
   /** Non-locking identity read for GET /v1/auth/me; null when the account is gone. */
   findUserById(userId: string): Promise<{ readonly id: string; readonly email: string; readonly display_name: string | null; readonly avatar_url: string | null } | null>;
   /** Reads the user's preference row; null when the user never set one (the default applies). */
-  getUserPreferences(userId: string): Promise<{ readonly auto_lock_minutes: number } | null>;
-  /** Creates or replaces the user's preference row. */
-  upsertUserPreferences(userId: string, autoLockMinutes: number): Promise<{ readonly auto_lock_minutes: number }>;
+  getUserPreferences(userId: string): Promise<UserPreferences | null>;
+  /** Creates the preference row or merges the patch into it; absent fields keep their stored (or default) value. */
+  upsertUserPreferences(userId: string, patch: UserPreferencesPatch): Promise<UserPreferences>;
   /** Partially updates the user's profile; a field left undefined is unchanged, null clears it. Returns null when the account is gone. */
   updateUserProfile(userId: string, patch: { readonly displayName?: string | null; readonly avatarUrl?: string | null }): Promise<{ readonly id: string; readonly email: string; readonly display_name: string | null; readonly avatar_url: string | null } | null>;
   getAccessOwnerStatus(userId: string, deviceId: string): Promise<AccessOwnerStatus | null>;

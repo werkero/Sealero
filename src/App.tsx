@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Toaster, toast } from 'sonner'
-import { Archive, Check, ChevronLeft, ChevronUp, Copy, Eye, EyeOff, Languages, LayoutGrid, Lock, LogOut, PanelLeft, Search, Settings, Shield, ShieldCheck, Smartphone, Sparkles, Star, Sun, Upload, User, X } from 'lucide-react'
+import { Archive, Bell, Check, ChevronLeft, ChevronUp, Copy, Eye, EyeOff, Languages, LayoutGrid, Lock, LogOut, PanelLeft, Search, Settings, Shield, ShieldCheck, Smartphone, Sparkles, Star, Sun, Upload, User, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom'
 import { Brand } from './components/Brand'
 import { DetailLoading } from './components/DetailLoading'
+import { NotificationBell } from './components/NotificationBell'
 import { UserAvatar } from './components/UserAvatar'
 import { VaultSearchDialog } from './components/VaultSearchDialog'
 import { LanguageSelector } from './components/LanguageSelector'
@@ -16,7 +17,7 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupConte
 import { applyLanguagePreference } from './features/settings/preferences'
 import { isLanguage, languages, type Language } from './i18n-config'
 import type { AppearancePreference } from './features/settings/preferences'
-import type { VaultIdentity, VaultItemInput } from './client/contracts'
+import type { VaultClient, VaultIdentity, VaultItemInput } from './client/contracts'
 import type { VaultListItem } from './client/types'
 import { createHttpVaultClient, VaultApiError } from './client/http-vault-client'
 import { DEFAULT_AUTO_LOCK_MINUTES } from './hooks/auto-lock-policy'
@@ -65,7 +66,7 @@ export function AuthShell({ children, onNavigate, onAppearanceChange }: {
  * sidebar. Toasts are event-driven and render nothing when empty, so
  * both backends can share this shell.
  */
-export function BackendShell({ user, nav, bottom, menu, title, topbarAction, topbarEndAction, appearancePreference, onNavigate, onLogout, onAppearanceChange, children }: {
+export function BackendShell({ user, nav, bottom, menu, title, topbarAction, topbarEndAction, notificationBell, appearancePreference, onNavigate, onLogout, onAppearanceChange, children }: {
   user: VaultIdentity
   nav: ReactNode
   bottom?: ReactNode
@@ -75,6 +76,8 @@ export function BackendShell({ user, nav, bottom, menu, title, topbarAction, top
   topbarAction?: ReactNode
   /** One action shown at the far right end of the top bar. */
   topbarEndAction?: ReactNode
+  /** Notification bell shown next to the user menu dropdown icon (vault only). */
+  notificationBell?: ReactNode
   appearancePreference: AppearancePreference
   onNavigate: (path: string) => void
   onLogout: () => void
@@ -103,9 +106,10 @@ export function BackendShell({ user, nav, bottom, menu, title, topbarAction, top
           {bottom ? <div className="group-data-[collapsible=icon]:hidden">{bottom}</div> : null}
           <SidebarMenu>
             <SidebarMenuItem>
+              <div className="flex items-center gap-1">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <SidebarMenuButton size="lg" tooltip={user.email}>
+                  <SidebarMenuButton size="lg" tooltip={user.email} className="min-w-0 flex-1">
                     <UserAvatar displayName={user.display_name} avatarUrl={user.avatar_url} email={user.email} className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-xs font-medium text-sidebar-primary-foreground" />
                     <span className="min-w-0 flex-1 truncate text-left">{user.display_name ?? user.email}</span>
                     <ChevronUp className="ml-auto size-4" aria-hidden="true" />
@@ -147,6 +151,8 @@ export function BackendShell({ user, nav, bottom, menu, title, topbarAction, top
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+              {notificationBell ? <div className="group-data-[collapsible=icon]:hidden">{notificationBell}</div> : null}
+              </div>
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
@@ -231,6 +237,7 @@ function SettingsSidebarNav({ user, onNavigate, onSearchOpen, activeItem }: {
   const activeId = activeItem ?? 'settings-account-title'
   const sections = [
     { id: 'settings-account-title', icon: User, label: t('settings:accountTitle') },
+    { id: 'notifications', icon: Bell, label: t('settings:notificationsTitle'), path: `/users/${user.id}/notifications` },
     { id: 'devices', icon: Smartphone, label: t('settings:devicesTitle'), path: `/users/${user.id}/devices` },
     { id: 'import', icon: Upload, label: t('backup:importTitle'), path: `/users/${user.id}/import` },
     { id: 'backup', icon: Archive, label: t('settings:backupTitle'), path: `/users/${user.id}/backup` },
@@ -278,7 +285,7 @@ function SettingsSidebarNav({ user, onNavigate, onSearchOpen, activeItem }: {
   )
 }
 
-export function VaultLayout({ user, items, filter, activeNav = filter === 'favorites' ? 'favorites' : 'vault', isAdmin, settingsNav = false, settingsActiveItem, autoLockMinutes = DEFAULT_AUTO_LOCK_MINUTES, title, topbarAction, topbarEndAction, appearancePreference, onFilterChange, onNavigate, onLock, onLogout, onAppearanceChange, children }: {
+export function VaultLayout({ user, items, filter, activeNav = filter === 'favorites' ? 'favorites' : 'vault', isAdmin, settingsNav = false, settingsActiveItem, autoLockMinutes = DEFAULT_AUTO_LOCK_MINUTES, title, topbarAction, topbarEndAction, vaultClient, appearancePreference, onFilterChange, onNavigate, onLock, onLogout, onAppearanceChange, children }: {
   user: VaultIdentity
   /** All vault items, for the sidebar jump-to search. */
   items: VaultListItem[]
@@ -291,6 +298,8 @@ export function VaultLayout({ user, items, filter, activeNav = filter === 'favor
   settingsNav?: boolean
   /** The settings-menu item shown as active (only with settingsNav). */
   settingsActiveItem?: string
+  /** Vault API client; when present, the notification bell shows in the sidebar footer. */
+  vaultClient?: VaultClient
   /** The user's own auto-lock timeout in minutes, shown in the auto-lock notice. */
   autoLockMinutes?: number
   title?: ReactNode
@@ -344,6 +353,7 @@ export function VaultLayout({ user, items, filter, activeNav = filter === 'favor
       title={title}
       topbarAction={topbarAction}
       topbarEndAction={topbarEndAction}
+      notificationBell={vaultClient === undefined ? undefined : <NotificationBell vaultClient={vaultClient} onOpenSettings={() => onNavigate(`/users/${user.id}/notifications`)} />}
       appearancePreference={appearancePreference}
       onAppearanceChange={onAppearanceChange}
       nav={settingsNav ? (

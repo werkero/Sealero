@@ -23,6 +23,10 @@
 -- Changes in v1.48: seed the three roles rows (admin, user, super_admin) idempotently, so a fresh database has roles without a separate seed step; registration also re-seeds for pre-existing databases with an empty roles table.
 -- Changes in v1.48 (RBAC): permissions + role_permissions tables; roles.name CHECK is now a format pattern so custom roles can be created; the 7 permissions are seeded and the admin role is granted all 7.
 -- Changes in v1.50: server tables 18 -> 19. New table user_preferences (one row per user; auto_lock_minutes SMALLINT DEFAULT 15, CHECK IN (5, 15, 30, 60)).
+-- Changes in v1.52: server tables 19 -> 20. New table job_runs (scheduled job run records, job_name/status/started_at/finished_at/rows_affected/error/triggered_by).
+-- Changes in v1.52: server tables 20 -> 21. New table error_logs (fingerprint/level/message/stack/endpoint/user_id/metadata/count/first_seen_at/last_seen_at/status/resolved_by/resolved_at).
+-- Changes in v1.52: server tables 21 -> 23. New tables announcements (title/body/level/status/published_at/expires_at/created_by) and announcement_reads (announcement_id + user_id composite PK).
+-- Changes in v1.52: user_preferences adds 5 notification columns (notify_announcements/notify_info/notify_warning/notify_maintenance, all BOOLEAN DEFAULT TRUE, plus notify_email BOOLEAN DEFAULT FALSE, opt-in); no new table, server tables stay 23.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
@@ -303,8 +307,70 @@ CREATE INDEX mcp_confirmations_expires_idx ON mcp_confirmations(expires_at);
 CREATE TABLE user_preferences (
     user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     auto_lock_minutes SMALLINT NOT NULL DEFAULT 15 CHECK (auto_lock_minutes IN (5, 15, 30, 60)),
+    notify_announcements BOOLEAN NOT NULL DEFAULT TRUE,
+    notify_info BOOLEAN NOT NULL DEFAULT TRUE,
+    notify_warning BOOLEAN NOT NULL DEFAULT TRUE,
+    notify_maintenance BOOLEAN NOT NULL DEFAULT TRUE,
+    notify_email BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- job_runs 定时任务运行记录表 (System Design v1.52 §3.1)
+CREATE TABLE job_runs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    job_name TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('running', 'success', 'failed')),
+    started_at TIMESTAMPTZ NOT NULL,
+    finished_at TIMESTAMPTZ,
+    rows_affected INTEGER,
+    error TEXT,
+    triggered_by TEXT NOT NULL CHECK (triggered_by IN ('cron', 'manual')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX job_runs_job_name_started_at_idx ON job_runs (job_name, started_at DESC);
+
+-- error_logs 错误日志表 (System Design v1.52 §3.1)
+CREATE TABLE error_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    fingerprint TEXT NOT NULL UNIQUE,
+    level TEXT NOT NULL CHECK (level IN ('error', 'warning')),
+    message TEXT NOT NULL,
+    stack TEXT,
+    endpoint TEXT,
+    user_id UUID,
+    metadata JSONB,
+    count INTEGER NOT NULL DEFAULT 1,
+    first_seen_at TIMESTAMPTZ NOT NULL,
+    last_seen_at TIMESTAMPTZ NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+    resolved_by UUID,
+    resolved_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX error_logs_status_last_seen_at_idx ON error_logs (status, last_seen_at DESC);
+
+-- announcements 公告表 (System Design v1.52 §3.1)
+CREATE TABLE announcements (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    level TEXT NOT NULL CHECK (level IN ('info', 'warning', 'maintenance')),
+    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
+    published_at TIMESTAMPTZ,
+    expires_at TIMESTAMPTZ,
+    created_by UUID,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX announcements_status_published_at_idx ON announcements (status, published_at DESC);
+
+-- announcement_reads 公告已读表 (System Design v1.52 §3.1)
+CREATE TABLE announcement_reads (
+    announcement_id UUID NOT NULL REFERENCES announcements(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL,
+    read_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (announcement_id, user_id)
 );
 
 -- updated_at 触发器（第 10 条定稿：触发器，不用应用代码显式置）
@@ -332,4 +398,4 @@ CREATE TRIGGER trg_users_updated_at BEFORE UPDATE ON users FOR EACH ROW EXECUTE 
 CREATE TRIGGER trg_vault_items_updated_at BEFORE UPDATE ON vault_items FOR EACH ROW EXECUTE FUNCTION set_vault_updated_at();
 CREATE TRIGGER trg_devices_updated_at BEFORE UPDATE ON devices FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE TRIGGER trg_user_preferences_updated_at BEFORE UPDATE ON user_preferences FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
+CREATE TRIGGER trg_announcements_updated_at BEFORE UPDATE ON announcements FOR EACH ROW EXECUTE FUNCTION set_updated_at();

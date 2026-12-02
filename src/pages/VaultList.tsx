@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Check, Copy, MoreVertical, Pencil, Plus, Search, Star, StarOff, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { VaultIdentity, VaultItem, VaultItemInput, VaultListItem } from '../client/contracts'
+import type { VaultClient, VaultIdentity, VaultItem, VaultItemInput, VaultListItem } from '../client/contracts'
 import { VaultLayout, iconTone, type VaultFilter } from '../App'
 import type { AppearancePreference } from '../features/settings/preferences'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../components/ui/alert-dialog'
@@ -13,7 +13,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../components/ui/tooltip'
 import { ItemEditor } from './ItemEditor'
 
-export function VaultList({ user, items, isAdmin, autoLockMinutes, onNavigate, onOpenItem, onCreateItem, onCopy, onUpdateItem, onDeleteItem, loadItem, onLock, onLogout, appearancePreference, onAppearanceChange }: {
+export function VaultList({ vaultClient, user, items, isAdmin, autoLockMinutes, onNavigate, onOpenItem, onCreateItem, onCopy, onUpdateItem, onDeleteItem, loadItem, onLock, onLogout, appearancePreference, onAppearanceChange }: {
+  vaultClient: VaultClient
   user: VaultIdentity
   items: VaultListItem[]
   isAdmin?: boolean
@@ -106,7 +107,7 @@ export function VaultList({ user, items, isAdmin, autoLockMinutes, onNavigate, o
   }
 
   return (
-    <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter={filter} isAdmin={isAdmin} title={filter === 'favorites' ? t('vault:favorites') : t('vault:allItems')} topbarEndAction={filter === 'all' ? <Button variant="ghost" size="sm" type="button" aria-label={t('vault:add')} title={t('vault:add')} onClick={() => setCreating(true)}><Plus className="size-5" aria-hidden="true" /><span className="text-[11px]">{t('vault:add')}</span></Button> : undefined} onFilterChange={setFilter} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
+    <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter={filter} vaultClient={vaultClient} isAdmin={isAdmin} title={filter === 'favorites' ? t('vault:favorites') : t('vault:allItems')} topbarEndAction={filter === 'all' ? <Button variant="ghost" size="sm" type="button" aria-label={t('vault:add')} title={t('vault:add')} onClick={() => setCreating(true)}><Plus className="size-5" aria-hidden="true" /><span className="text-[11px]">{t('vault:add')}</span></Button> : undefined} onFilterChange={setFilter} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
       <div className="w-full space-y-4 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
         <Dialog open={editorOpen} onOpenChange={(open) => { if (!open) closeEditor() }}>
           <DialogContent className="max-h-[calc(100dvh-4rem)] overflow-y-auto sm:max-w-2xl">
@@ -222,15 +223,15 @@ export function VaultList({ user, items, isAdmin, autoLockMinutes, onNavigate, o
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => void toggleFavorite(item)}>
+                        <DropdownMenuItem onClick={(e) => { e.stopPropagation(); void toggleFavorite(item) }}>
                           {item.favorite ? <StarOff size={16} aria-hidden="true" /> : <Star size={16} aria-hidden="true" />}
                           {item.favorite ? t('vault:unfavorite') : t('vault:favorite')}
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => void openEdit(item)}>
+                        <DropdownMenuItem onClick={(e) => { e.stopPropagation(); void openEdit(item) }}>
                           <Pencil size={16} aria-hidden="true" />
                           {t('vault:edit')}
                         </DropdownMenuItem>
-                        <DropdownMenuItem variant="destructive" onClick={() => setDeletingItem(item)}>
+                        <DropdownMenuItem variant="destructive" onClick={(e) => { e.stopPropagation(); setDeletingItem(item) }}>
                           <Trash2 size={16} aria-hidden="true" />
                           {t('vault:delete')}
                         </DropdownMenuItem>

@@ -66,5 +66,16 @@
   "deleteAccountResend": "Renvoyer",
   "deleteAccountResendIn": "Renvoyer dans {{seconds}} s",
   "deleteAccountConfirm": "Confirmer la suppression",
-  "deleteAccountDeleting": "Suppression…"
+  "deleteAccountDeleting": "Suppression…",
+  "notificationsTitle": "Paramètres de notification",
+  "notificationsDescription": "Choisissez les annonces affichées dans la cloche du coffre. Désactiver l’interrupteur principal masque toutes les annonces.",
+  "notificationsLoadFailed": "Échec du chargement des paramètres de notification",
+  "notificationsSaveFailed": "Échec de l’enregistrement des paramètres de notification",
+  "notifyAnnouncements": "Recevoir les notifications d’annonce",
+  "notify_info": "Notifications générales",
+  "notify_warning": "Notifications importantes",
+  "notify_maintenance": "Notifications de maintenance",
+  "notify_email": "Notifications par e-mail",
+  "notifyEmailDescription": "Envoyer aussi un e-mail dans ta boîte de réception quand une annonce est publiée.",
+  "notificationsLoading": "Chargement"
 }

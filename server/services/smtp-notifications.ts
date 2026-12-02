@@ -1,5 +1,6 @@
 import { createTransport, type Transporter } from 'nodemailer';
 import type { AuthNotification } from '../auth/types.js';
+import type { AnnouncementNotifier } from '../admin/types.js';
 
 /**
  * SMTP `AuthNotification` (System Design §8). Plain SMTP only — no Resend
@@ -103,7 +104,7 @@ function detailBox(rows: Array<readonly [string, string]>): string {
   return `<div style="margin:16px 0;padding:14px 16px;border:1px solid #e5e8eb;border-radius:8px;background-color:#fafbfc;font-size:14px;line-height:1.7;">${lines}</div>`;
 }
 
-export class SmtpNotifications implements AuthNotification {
+export class SmtpNotifications implements AuthNotification, AnnouncementNotifier {
   private readonly env: SmtpEnvironment;
   private readonly getDatabaseSettings:
     | (() => Promise<Readonly<Record<string, string>>>)
@@ -136,6 +137,29 @@ export class SmtpNotifications implements AuthNotification {
         `<p style="margin:0 0 12px;">Use this code to verify your email address.</p>` +
         codeBlock(input.code) +
         `<p style="margin:0;">It expires in ${minutes} minutes. If you did not request this, ignore this email.</p>`,
+      ),
+    });
+  }
+
+  /**
+   * Announcement email (SD §5.2). Subject is the announcement title; the
+   * level shows as a small pill above the body, which keeps its line breaks.
+   */
+  async sendAnnouncement(input: {
+    readonly email: string;
+    readonly title: string;
+    readonly body: string;
+    readonly level: 'info' | 'warning' | 'maintenance';
+  }): Promise<void> {
+    const levelLabel = input.level === 'warning' ? '重要' : input.level === 'maintenance' ? '维护' : '一般';
+    await this.sendMail({
+      to: input.email,
+      subject: `[Sealero] ${input.title}`,
+      text: `${input.title}\n\n[${levelLabel}]\n${input.body}`,
+      html: emailLayout(
+        input.title,
+        `<p style="margin:0 0 12px;"><span style="display:inline-block;padding:2px 8px;border-radius:999px;background-color:#eef2fb;color:#0832aa;font-size:12px;font-weight:600;">${escapeHtml(levelLabel)}</span></p>` +
+        `<p style="margin:0;white-space:pre-wrap;">${escapeHtml(input.body)}</p>`,
       ),
     });
   }
