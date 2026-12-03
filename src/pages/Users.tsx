@@ -31,6 +31,7 @@ import {
 import type { AdminUserListQuery } from '../client/admin'
 import { InfoGrid } from '../features/admin/info-grid'
 import { UserBadges } from '../features/admin/user-badges'
+import { PanelSkeleton, TableSkeletonRows } from '../features/admin/skeletons'
 import { TablePagination } from '../features/admin/table-pagination'
 
 
@@ -253,7 +254,7 @@ export function Users({ adminClient, currentUserId, onDetailBack, can }: { admin
           </CardHeader>
           <CardContent className="space-y-4">
             {detailError ? <Alert variant="destructive"><AlertDescription>{detailError}</AlertDescription></Alert> : null}
-            {detailLoading ? <p className="text-xs leading-relaxed text-muted-foreground" role="status">{t('loading')}</p> : null}
+            {detailLoading ? <PanelSkeleton lines={3} /> : null}
             {selectedUser === null ? null : (
               <InfoGrid fields={[
                 { label: t('users.columns.created_at'), value: formatDateTime(selectedUser.created_at) },
@@ -467,7 +468,7 @@ export function Users({ adminClient, currentUserId, onDetailBack, can }: { admin
               </TableHeader>
             <TableBody>
               {listLoading && list === undefined ? (
-                <TableRow><TableCell colSpan={8} className="h-[92px] text-center text-xs text-muted-foreground">{t('loading')}</TableCell></TableRow>
+                <TableSkeletonRows columns={8} />
               ) : list !== undefined && list.users.length > 0 ? list.users.map((user) => (
                 <TableRow key={user.id} onClick={() => void selectUser(user.id)} className="cursor-pointer hover:bg-muted/50">
                   <TableCell className="px-2 py-3 text-center">

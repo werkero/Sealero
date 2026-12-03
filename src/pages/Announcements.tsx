@@ -29,6 +29,7 @@ import {
   useUnpublishAnnouncement,
   useUpdateAnnouncement,
 } from '../features/admin/queries'
+import { PanelSkeleton, TableSkeletonRows } from '../features/admin/skeletons'
 import { TablePagination } from '../features/admin/table-pagination'
 
 type AdminTFunction = TFunction<'admin', undefined>
@@ -233,7 +234,8 @@ export function Announcements({ adminClient, canEdit, canPublish, onDetailBack, 
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {page !== undefined && page.items.length > 0 ? page.items.map((announcement) => (
+                {listLoading && page === undefined ? <TableSkeletonRows columns={6} />
+                  : page !== undefined && page.items.length > 0 ? page.items.map((announcement) => (
                   <TableRow key={announcement.id}>
                     <TableCell className="whitespace-normal break-anywhere px-2 py-3 text-center">
                       <span className="font-medium">{announcement.title}</span>
@@ -335,7 +337,7 @@ export function Announcements({ adminClient, canEdit, canPublish, onDetailBack, 
               <Alert variant="destructive"><AlertDescription>{detailError}</AlertDescription></Alert>
             )}
             {detailLoading ? (
-              <p className="text-sm text-muted-foreground">{t('loading')}</p>
+              <PanelSkeleton lines={4} />
             ) : detail !== null ? (
               <>
                 <div className="grid gap-1.5">

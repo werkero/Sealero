@@ -225,6 +225,7 @@
     "backToList": "Retour à la liste des utilisateurs"
   },
   "loading": "Chargement…",
+  "loadingPage": "Chargement…",
   "loadFailed": "Impossible de charger cette section. Vérifiez la connexion et réessayez.",
   "cancel": "Annuler",
   "confirm": "Confirmer",

@@ -40,6 +40,8 @@ import {
   useSecurityTrend,
 } from '../features/admin/queries'
 import { SecurityTrendChart } from '../features/admin/overview-charts'
+import { TableSkeletonRows } from '../features/admin/skeletons'
+import { Skeleton } from '../components/ui/skeleton'
 import { TablePagination } from '../features/admin/table-pagination'
 
 type AdminTFunction = TFunction<'admin', undefined>
@@ -233,7 +235,7 @@ export function Security({ adminClient, view }: { adminClient: AdminClient; view
             </CardHeader>
             <CardContent>
               {trendError ? <Alert variant="destructive"><AlertDescription>{trendError}</AlertDescription></Alert>
-                : trendLoading && trend === undefined ? <p className="text-xs text-muted-foreground">{t('loading')}</p>
+                : trendLoading && trend === undefined ? <Skeleton className="h-[300px] w-full" />
                 : trend === undefined ? null
                 : <SecurityTrendChart days={trend.days} failedLoginsLabel={t('security.trendFailedLogins')} reuseAlertsLabel={t('security.trendReuseAlerts')} />}
             </CardContent>
@@ -273,7 +275,7 @@ export function Security({ adminClient, view }: { adminClient: AdminClient; view
                   </TableRow></TableHeader>
                   <TableBody>
                     {alertsLoading && alertsPage === undefined ? (
-                      <TableRow><TableCell colSpan={4} className="h-[110px] whitespace-normal break-anywhere px-[11px] py-3 text-center text-[12px] text-muted-foreground">{t('loading')}</TableCell></TableRow>
+                      <TableSkeletonRows columns={4} />
                     ) : alertsPage !== undefined && alertsPage.items.length > 0 ? alertsPage.items.map((row) => (
                       <TableRow key={row.id}>
                         <TableCell className="whitespace-nowrap px-2 py-3 text-center text-xs text-muted-foreground">{formatDateTime(row.reuse_alerted_at)}</TableCell>
@@ -346,7 +348,7 @@ export function Security({ adminClient, view }: { adminClient: AdminClient; view
                   </TableRow></TableHeader>
                   <TableBody>
                     {loginsLoading && loginsPage === undefined ? (
-                      <TableRow><TableCell colSpan={6} className="h-[110px] whitespace-normal break-anywhere px-[11px] py-3 text-center text-[12px] text-muted-foreground">{t('loading')}</TableCell></TableRow>
+                      <TableSkeletonRows columns={6} />
                     ) : loginsPage !== undefined && loginsPage.items.length > 0 ? loginsPage.items.map(renderLoginRow) : (
                       <TableRow><TableCell colSpan={6} className="h-[110px] whitespace-normal break-anywhere px-[11px] py-3 text-center text-[12px] text-muted-foreground">{t('security.loginsNoRows')}</TableCell></TableRow>
                     )}
@@ -393,7 +395,7 @@ export function Security({ adminClient, view }: { adminClient: AdminClient; view
                   </TableRow></TableHeader>
                   <TableBody>
                     {devicesLoading && devicesPage === undefined ? (
-                      <TableRow><TableCell colSpan={6} className="h-[110px] whitespace-normal break-anywhere px-[11px] py-3 text-center text-[12px] text-muted-foreground">{t('loading')}</TableCell></TableRow>
+                      <TableSkeletonRows columns={6} />
                     ) : devicesPage !== undefined && devicesPage.items.length > 0 ? devicesPage.items.map((row) => (
                       <TableRow key={row.id}>
                         <TableCell className="whitespace-nowrap px-2 py-3 text-center"><span className="text-xs font-medium">{row.device_name}</span></TableCell>

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryOptions } from '@tanstack/react-query'
 import type {
   AdminAnnouncementListQuery,
   AdminAuditListQuery,
@@ -37,6 +37,11 @@ import type {
  *   the user list and every user detail), so the next render refetches.
  * - The `signal` React Query passes to queryFn is forwarded to the
  *   adminClient call, so unmounting aborts the in-flight request.
+ * - `prefetchAdminSection` warms the cache before a section is opened
+ *   (sidebar hover, and an idle warm-up of the common sections after the
+ *   console mounts), so a first open renders from the cache instead of
+ *   showing a loading state. A cold first open still fetches — the
+ *   skeletons in `./skeletons` cover that wait.
  */
 
 export const adminKeys = {
@@ -73,6 +78,109 @@ export const adminKeys = {
 }
 
 type QueryOptions<T> = Omit<UseQueryOptions<T, Error>, 'queryKey' | 'queryFn'>
+
+export type AdminSection =
+  | 'overview'
+  | 'users'
+  | 'roles'
+  | 'settings'
+  | 'audit'
+  | 'security'
+  | 'health'
+  | 'errors'
+  | 'announcements'
+
+/**
+ * Prefetch the queries a section reads on its first mount, so opening it
+ * renders from the cache instead of showing a loading state.
+ *
+ * The query objects below must match the components' default (first-mount)
+ * queries exactly — same key = same cache entry. `prefetchQuery` is a
+ * no-op when the entry is fresh (30s staleTime), so repeated hovers and
+ * the mount warm-up never refetch. A failed prefetch is swallowed: it
+ * leaves no data, and the section fetches normally when opened.
+ */
+export function prefetchAdminSection(
+  queryClient: QueryClient,
+  adminClient: AdminClient,
+  section: AdminSection,
+): void {
+  const prefetch = <T>(queryKey: readonly unknown[], queryFn: (signal?: AbortSignal) => Promise<T>) => {
+    void queryClient.prefetchQuery({ queryKey, queryFn: ({ signal }) => queryFn(signal) }).catch(() => undefined)
+  }
+  switch (section) {
+    case 'overview':
+      prefetch(adminKeys.overview(), (signal) => adminClient.getOverview(signal))
+      prefetch(adminKeys.overviewTrend(14), (signal) => adminClient.getOverviewTrend(14, signal))
+      break
+    case 'users': {
+      const query: AdminUserListQuery = {
+        search: undefined,
+        status: 'all',
+        verified: 'all',
+        role: 'all',
+        cursor: null,
+        limit: 100,
+      }
+      prefetch(adminKeys.userList(query), (signal) => adminClient.listUsers(query, signal))
+      break
+    }
+    case 'roles':
+      prefetch(adminKeys.roles(), (signal) => adminClient.listRoles(signal))
+      prefetch(adminKeys.permissions(), (signal) => adminClient.listPermissions(signal))
+      break
+    case 'settings':
+      prefetch(adminKeys.settings(), (signal) => adminClient.getSettings(signal))
+      break
+    case 'audit': {
+      const query: AdminAuditListQuery = {
+        actorUserId: undefined,
+        targetUserId: undefined,
+        action: undefined,
+        from: undefined,
+        to: undefined,
+        cursor: null,
+        limit: 100,
+      }
+      prefetch(adminKeys.auditList(query), (signal) => adminClient.listAudit(query, signal))
+      break
+    }
+    case 'security': {
+      prefetch(adminKeys.securityOverview(), (signal) => adminClient.getSecurityOverview(signal))
+      prefetch(adminKeys.securityTrend(14), (signal) => adminClient.getSecurityTrend(14, signal))
+      const alertsQuery: AdminSecurityAlertListQuery = { cursor: null, limit: 100 }
+      prefetch(adminKeys.securityAlerts(alertsQuery), (signal) => adminClient.listSecurityAlerts(alertsQuery, signal))
+      const loginsQuery: AdminSecurityLoginListQuery = {
+        search: undefined,
+        result: 'all',
+        from: undefined,
+        to: undefined,
+        cursor: null,
+        limit: 100,
+      }
+      prefetch(adminKeys.securityLogins(loginsQuery), (signal) => adminClient.listSecurityLogins(loginsQuery, signal))
+      const devicesQuery: AdminSecurityDeviceListQuery = { search: undefined, cursor: null, limit: 100 }
+      prefetch(adminKeys.securityDevices(devicesQuery), (signal) =>
+        adminClient.listSecurityDevices(devicesQuery, signal),
+      )
+      break
+    }
+    case 'health':
+      prefetch(adminKeys.health(), (signal) => adminClient.getHealth(signal))
+      prefetch(adminKeys.jobs(), (signal) => adminClient.listJobs(signal))
+      break
+    case 'errors': {
+      const query: AdminErrorLogListQuery = { status: 'all', level: 'all', search: null, cursor: null, limit: 100 }
+      prefetch(adminKeys.errorList(query), (signal) => adminClient.listErrorLogs(query, signal))
+      break
+    }
+    case 'announcements': {
+      const query: AdminAnnouncementListQuery = { status: 'all', cursor: null, limit: 100 }
+      prefetch(adminKeys.announcementList(query), (signal) => adminClient.listAnnouncements(query, signal))
+      break
+    }
+  }
+}
 
 export function useMyPermissions(adminClient: AdminClient, options?: QueryOptions<{ permissions: readonly string[] }>) {
   return useQuery({

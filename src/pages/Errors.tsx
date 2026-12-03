@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import type { AdminErrorLog } from '../features/admin/contract'
 import { useErrorDetail, useErrorList, useReopenErrorLog, useResolveErrorLog } from '../features/admin/queries'
+import { PanelSkeleton } from '../features/admin/skeletons'
 import { TablePagination } from '../features/admin/table-pagination'
 
 type AdminTFunction = TFunction<'admin', undefined>
@@ -171,7 +172,7 @@ export function Errors({ adminClient, canResolve }: { adminClient: AdminClient; 
             </div>
           )}
           {listLoading && page === undefined ? (
-            <p className="px-6 pb-6 text-sm text-muted-foreground">{t('loading')}</p>
+            <div className="px-6 pb-6"><PanelSkeleton lines={4} /></div>
           ) : page === undefined || page.items.length === 0 ? (
             <p className="px-6 pb-6 text-sm text-muted-foreground">{t('errors.listNoRows')}</p>
           ) : (
@@ -248,7 +249,7 @@ export function Errors({ adminClient, canResolve }: { adminClient: AdminClient; 
               <Alert variant="destructive"><AlertDescription>{actionError}</AlertDescription></Alert>
             )}
             {detailLoading && detail === null ? (
-              <p className="text-sm text-muted-foreground">{t('loading')}</p>
+              <PanelSkeleton lines={4} />
             ) : detail === null ? (
               <p className="text-sm text-muted-foreground">{t('errors.listNoRows')}</p>
             ) : (

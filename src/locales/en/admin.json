@@ -225,6 +225,7 @@
     "backToList": "Back to user list"
   },
   "loading": "Loading…",
+  "loadingPage": "Loading…",
   "loadFailed": "Could not load this section. Check the connection and try again.",
   "cancel": "Cancel",
   "confirm": "Confirm",

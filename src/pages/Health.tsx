@@ -19,6 +19,7 @@ import type {
   AdminJobRun,
 } from '../features/admin/contract'
 import { useHealth, useJobRuns, useJobs } from '../features/admin/queries'
+import { PanelSkeleton } from '../features/admin/skeletons'
 import { TablePagination } from '../features/admin/table-pagination'
 
 type AdminTFunction = TFunction<'admin', undefined>
@@ -108,7 +109,7 @@ export function Health({ adminClient }: { adminClient: AdminClient }) {
         <Alert variant="destructive"><AlertDescription>{healthError}</AlertDescription></Alert>
       )}
       {healthLoading ? (
-        <p className="text-sm text-muted-foreground">{t('loading')}</p>
+        <PanelSkeleton lines={2} />
       ) : health !== undefined && (
         <Alert variant={health.status === 'ok' ? 'default' : 'destructive'}>
           <OverallIcon className="size-4" />
@@ -166,7 +167,7 @@ export function Health({ adminClient }: { adminClient: AdminClient }) {
             </div>
           )}
           {jobsLoading ? (
-            <p className="px-6 pb-6 text-sm text-muted-foreground">{t('loading')}</p>
+            <div className="px-6 pb-6"><PanelSkeleton lines={4} /></div>
           ) : jobs.length === 0 ? (
             <p className="px-6 pb-6 text-sm text-muted-foreground">{t('health.jobsNoRows')}</p>
           ) : (
@@ -226,7 +227,7 @@ export function Health({ adminClient }: { adminClient: AdminClient }) {
                 </div>
               )}
               {runsLoading && runs === undefined ? (
-                <p className="px-6 pb-6 text-sm text-muted-foreground">{t('loading')}</p>
+                <div className="px-6 pb-6"><PanelSkeleton lines={4} /></div>
               ) : runs === undefined || runs.items.length === 0 ? (
                 <p className="px-6 pb-6 text-sm text-muted-foreground">{t('health.runsNoRows')}</p>
               ) : (

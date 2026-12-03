@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Activity, Bug, ChevronLeft, Eye, HeartPulse, LayoutGrid, Mail, Megaphone, MoreVertical, Pencil, Plus, ScrollText, Search, Settings, Shield, ShieldAlert, SlidersHorizontal, Smartphone, Trash2, TrendingDown, TrendingUp, UserPlus, Users as UsersIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -16,14 +17,17 @@ import { Label } from '../components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
+import { Skeleton } from '../components/ui/skeleton'
 import { UserAvatar } from '../components/UserAvatar'
 import { InfoGrid } from '../features/admin/info-grid'
 import { PermissionChips } from '../features/admin/permission-chips'
+import { PanelSkeleton, SectionLoading, TableSkeletonRows } from '../features/admin/skeletons'
 import { TablePagination } from '../features/admin/table-pagination'
 import type { AppearancePreference } from '../features/settings/preferences'
 import type { VaultIdentity } from '../client/contracts'
 import { AdminApiError, createAdminClient, type AdminAuditListQuery, type AdminClient, type AdminUserListQuery } from '../client/admin'
 import {
+  prefetchAdminSection,
   useAssignRole,
   useAuditList,
   useCreateRole,
@@ -39,6 +43,7 @@ import {
   useUpdateRole,
   useUpdateSettings,
   useUserList,
+  type AdminSection,
 } from '../features/admin/queries'
 import {
   ADMIN_AUDIT_ACTIONS,
@@ -88,12 +93,40 @@ const permissionDescriptionKey: Record<string, string> = {
   'errors:resolve': 'errorsResolve',
 }
 
-type AdminSection = 'overview' | 'users' | 'roles' | 'settings' | 'audit' | 'security' | 'health' | 'errors' | 'announcements'
 const Users = lazy(() => import('./Users').then(({ Users: component }) => ({ default: component })))
 const Security = lazy(() => import('./Security').then(({ Security: component }) => ({ default: component })))
 const Health = lazy(() => import('./Health').then(({ Health: component }) => ({ default: component })))
 const Errors = lazy(() => import('./Errors').then(({ Errors: component }) => ({ default: component })))
 const Announcements = lazy(() => import('./Announcements').then(({ Announcements: component }) => ({ default: component })))
+
+/**
+ * Preload a section's JS chunk (same module the `lazy()` above imports, so
+ * the browser serves it from its module cache when the section mounts).
+ * Called on sidebar hover together with the data prefetch, so a first
+ * click has both code and data ready. Overview/roles/settings/audit are
+ * not lazy, so they need no preload.
+ */
+function preloadSectionChunk(section: AdminSection): void {
+  switch (section) {
+    case 'users':
+      void import('./Users')
+      break
+    case 'security':
+      void import('./Security')
+      break
+    case 'health':
+      void import('./Health')
+      break
+    case 'errors':
+      void import('./Errors')
+      break
+    case 'announcements':
+      void import('./Announcements')
+      break
+    default:
+      break
+  }
+}
 import type { SecurityTab } from './Security'
 
 /** Sub-view inside the System Settings section. */
@@ -314,6 +347,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     () => createAdminClient({ getAccessToken, refreshAccessToken, onSessionExpired: onLogout }),
     [getAccessToken, refreshAccessToken, onLogout],
   )
+  const queryClient = useQueryClient()
 
   // While the permissions are loading, `can()` allows everything (as before);
   // a failed load falls back to no permissions, hiding every section.
@@ -337,6 +371,27 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       : item === 'announcements' ? can('announcements:read')
       : can('audit:read'),
   )
+
+  // Warm the cache for the common sections once the permissions are known,
+  // so their first open renders from the cache. Runs when the browser is
+  // idle (2s timeout) so it never competes with the overview's own fetches.
+  // Security and health are heavier (5 and 2 queries) and are warmed by
+  // sidebar hover instead. `prefetchQuery` is a no-op for fresh entries.
+  const warmedRef = useRef(false)
+  useEffect(() => {
+    if (warmedRef.current || myPermissions === null) return
+    warmedRef.current = true
+    const warm = () => {
+      for (const item of ['users', 'roles', 'settings', 'audit', 'errors', 'announcements'] as AdminSection[]) {
+        if (visibleSections.includes(item)) prefetchAdminSection(queryClient, adminClient, item)
+      }
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(warm, { timeout: 2000 })
+    } else {
+      window.setTimeout(warm, 400)
+    }
+  }, [adminClient, myPermissions, queryClient, visibleSections])
 
   useEffect(() => {
     if (myPermissions !== null && !visibleSections.includes(section)) {
@@ -669,14 +724,15 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
               <div className="flex items-center gap-4">
                 <div className="shrink-0">
                   <span className="text-sm font-medium leading-snug text-foreground">{label}</span>
-                  <strong className="mt-2 block text-4xl font-semibold tabular-nums tracking-tight text-foreground">{overviewLoading && overview === null ? t('loading') : value}</strong>
+                  {overviewLoading && overview === null ? <Skeleton className="mt-2 h-9 w-24" /> : <strong className="mt-2 block text-4xl font-semibold tabular-nums tracking-tight text-foreground">{value}</strong>}
                   <span className="mt-3 flex min-h-4 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                     {delta}
                     {delta ? null : <span>{detail}</span>}
                   </span>
                 </div>
                 <div className="min-w-0 flex-1">
-                  {sparkline !== null && sparkline.length >= 2 ? (
+                  {overviewLoading && overview === null ? <Skeleton className="h-24 w-full" />
+                    : sparkline !== null && sparkline.length >= 2 ? (
                     chart === 'bar' ? <MetricBarSparkline values={sparkline} color={sparkColor} /> : <MetricSparkline values={sparkline} color={sparkColor} />
                   ) : null}
                 </div>
@@ -707,7 +763,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
             </CardHeader>
             <CardContent>
               {trendError ? <Alert variant="destructive"><AlertDescription>{trendError}</AlertDescription></Alert>
-                : trendLoading && trend === null ? <p className="text-xs text-muted-foreground">{t('loading')}</p>
+                : trendLoading && trend === null ? <Skeleton className="h-[300px] w-full" />
                 : trend === null ? null
                 : <OverviewTrendChart days={trend.days} newUsersLabel={t('overview.trendNewUsers')} activeUsersLabel={t('overview.trendActiveUsers')} />}
             </CardContent>
@@ -718,7 +774,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
               <CardTitle>{t('overview.roleDonutTitle')}</CardTitle>
             </CardHeader>
             <CardContent>
-              {overviewUsers === null ? <p className="text-xs text-muted-foreground">{t('loading')}</p> : <RoleDonut slices={roleSlices} />}
+              {overviewUsers === null ? <Skeleton className="mx-auto h-[200px] w-[200px] rounded-full" /> : <RoleDonut slices={roleSlices} />}
             </CardContent>
           </Card>
         </section>
@@ -733,7 +789,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
             </CardAction>
           </CardHeader>
           <CardContent>
-            {recentAudit === null ? <p className="text-xs text-muted-foreground">{t('loading')}</p>
+            {recentAudit === null ? <PanelSkeleton lines={3} />
               : recentAudit.length === 0 ? <p className="text-xs text-muted-foreground">{t('overview.noRecentActivity')}</p>
               : (
                 <ul className="divide-y">
@@ -799,7 +855,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
   const renderSettingsGeneral = () => (
     <>
       {settingsError ? <Alert variant="destructive"><AlertDescription>{settingsError}</AlertDescription></Alert> : null}
-      {settingsLoading && settingsResponse === null ? <p className="mt-2 text-xs leading-relaxed text-muted-foreground" role="status">{t('loading')}</p> : null}
+      {settingsLoading && settingsResponse === null ? <div className="mt-2"><PanelSkeleton lines={2} /></div> : null}
 
       {settingsResponse === null ? null : (
         <Card className="mt-4">
@@ -853,7 +909,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
   const renderSettingsSmtp = () => (
     <>
       {settingsError ? <Alert variant="destructive"><AlertDescription>{settingsError}</AlertDescription></Alert> : null}
-      {settingsLoading && settingsResponse === null ? <p className="mt-2 text-xs leading-relaxed text-muted-foreground" role="status">{t('loading')}</p> : null}
+      {settingsLoading && settingsResponse === null ? <div className="mt-2"><PanelSkeleton lines={2} /></div> : null}
 
       {settingsResponse === null ? null : (
         <Card className="mt-4">
@@ -983,7 +1039,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
             </TableRow></TableHeader>
             <TableBody>
               {auditLoading && auditPage === null ? (
-                <TableRow><TableCell colSpan={5} className="h-[110px] whitespace-normal break-anywhere px-[11px] py-3 text-center text-[12px] text-muted-foreground">{t('loading')}</TableCell></TableRow>
+                <TableSkeletonRows columns={5} />
               ) : auditPage !== null && auditPage.items.length > 0 ? auditPage.items.map((row) => (
                 <TableRow key={row.id}>
                   <TableCell className="whitespace-nowrap px-2 py-3 text-center text-xs text-muted-foreground">{formatDateTime(row.created_at)}</TableCell>
@@ -1161,7 +1217,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
           </CardHeader>
           <CardContent className="space-y-4">
             {detailLoading && detailUsers === null ? (
-              <p className="text-xs leading-relaxed text-muted-foreground">{t('loading')}</p>
+              <PanelSkeleton lines={3} />
             ) : detailUsers !== null && detailUsers.length === 0 ? (
               <p className="text-xs leading-relaxed text-muted-foreground">{t('roles.empty')}</p>
             ) : (
@@ -1233,7 +1289,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
               </TableHeader>
               <TableBody>
                 {rolesLoading && roles === null ? (
-                  <TableRow><TableCell colSpan={4} className="h-[92px] px-2.5 py-3 text-center text-[12px] text-muted-foreground">{t('loading')}</TableCell></TableRow>
+                  <TableSkeletonRows columns={4} />
                 ) : roles !== null && roles.length === 0 ? (
                   <TableRow><TableCell colSpan={4} className="h-[92px] px-2.5 py-3 text-center text-[12px] text-muted-foreground">{t('roles.empty')}</TableCell></TableRow>
                 ) : (roles ?? []).map((role) => (
@@ -1331,7 +1387,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
                 <SidebarMenu key={group[0]} className={groupIndex === 0 ? 'gap-2' : 'mt-3 gap-2'}>
                   {group.map((item) => (
                     <SidebarMenuItem key={item}>
-                      <SidebarMenuButton isActive={section === item} tooltip={t(`navigation.${item}`)} onClick={() => { setSection(item); if (item === 'settings') setSettingsView('general'); if (item === 'security') setSecurityView('overview') }} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
+                      <SidebarMenuButton isActive={section === item} tooltip={t(`navigation.${item}`)} onClick={() => { setSection(item); if (item === 'settings') setSettingsView('general'); if (item === 'security') setSecurityView('overview') }} onMouseEnter={() => { preloadSectionChunk(item); prefetchAdminSection(queryClient, adminClient, item) }} onFocus={() => { preloadSectionChunk(item); prefetchAdminSection(queryClient, adminClient, item) }} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                         {item === 'overview' ? <LayoutGrid /> : item === 'users' ? <UsersIcon /> : item === 'roles' ? <Shield /> : item === 'settings' ? <Settings /> : item === 'security' ? <ShieldAlert /> : item === 'health' ? <HeartPulse /> : item === 'errors' ? <Bug /> : item === 'announcements' ? <Megaphone /> : <ScrollText />}
                         <span className="group-data-[collapsible=icon]:hidden">{t(`navigation.${item}`)}</span>
                       </SidebarMenuButton>
@@ -1350,7 +1406,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       </>)}
     >
       <div className="min-w-0 p-8 max-[760px]:p-4">
-        {section === 'overview' ? renderOverview() : section === 'users' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Users adminClient={adminClient} currentUserId={currentUserId} onDetailBack={setUserDetailBack} can={can} /></Suspense> : section === 'roles' ? renderRoles() : section === 'settings' ? (settingsView === 'smtp' ? renderSettingsSmtp() : renderSettingsGeneral()) : section === 'security' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Security adminClient={adminClient} view={securityView} /></Suspense> : section === 'health' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Health adminClient={adminClient} /></Suspense> : section === 'errors' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Errors adminClient={adminClient} canResolve={can('errors:resolve')} /></Suspense> : section === 'announcements' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Announcements adminClient={adminClient} canEdit={can('announcements:edit')} canPublish={can('announcements:publish')} onDetailBack={setAnnouncementDetailBack} createRequestKey={announcementCreateKey} /></Suspense> : renderAudit()}
+        {section === 'overview' ? renderOverview() : section === 'users' ? <Suspense fallback={<SectionLoading />}><Users adminClient={adminClient} currentUserId={currentUserId} onDetailBack={setUserDetailBack} can={can} /></Suspense> : section === 'roles' ? renderRoles() : section === 'settings' ? (settingsView === 'smtp' ? renderSettingsSmtp() : renderSettingsGeneral()) : section === 'security' ? <Suspense fallback={<SectionLoading />}><Security adminClient={adminClient} view={securityView} /></Suspense> : section === 'health' ? <Suspense fallback={<SectionLoading />}><Health adminClient={adminClient} /></Suspense> : section === 'errors' ? <Suspense fallback={<SectionLoading />}><Errors adminClient={adminClient} canResolve={can('errors:resolve')} /></Suspense> : section === 'announcements' ? <Suspense fallback={<SectionLoading />}><Announcements adminClient={adminClient} canEdit={can('announcements:edit')} canPublish={can('announcements:publish')} onDetailBack={setAnnouncementDetailBack} createRequestKey={announcementCreateKey} /></Suspense> : renderAudit()}
       </div>
     </BackendShell>
   )
