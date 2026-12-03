@@ -162,4 +162,15 @@
   input[type="password"]::-ms-clear {
     display: none;
   }
+
+  /* Recharts renders its own focusable wrapper; clicking a chart focuses it
+     and the browser draws an outline around the chart. The charts are
+     read-only displays, so suppress that outline — on the wrapper, its SVG
+     surface, and any focused descendant (e.g. a pie sector). */
+  .recharts-wrapper:focus,
+  .recharts-wrapper:focus-visible,
+  .recharts-wrapper :focus,
+  .recharts-wrapper :focus-visible {
+    outline: none;
+  }
 }
