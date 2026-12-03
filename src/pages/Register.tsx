@@ -16,11 +16,12 @@ import { VaultSetupForm } from './VaultSetup'
 
 type RegisterStep = 'account' | 'verify' | 'master'
 
-export function Register({ vaultClient, onSessionLogin, onNavigate, onAppearanceChange }: {
+export function Register({ vaultClient, onSessionLogin, onNavigate, onAppearanceChange, onUnlock }: {
   vaultClient: VaultClient
   onSessionLogin: (email: string, loginPassword: string) => Promise<VaultIdentity | null>
   onNavigate: (path: string) => void
   onAppearanceChange: (preference: AppearancePreference) => void
+  onUnlock?: (password: string) => Promise<string | null>
 }) {
   const { t } = useTranslation(['common', 'auth'])
   const [step, setStep] = useState<RegisterStep>('account')
@@ -228,6 +229,7 @@ export function Register({ vaultClient, onSessionLogin, onNavigate, onAppearance
               return identity.id
             }}
             onComplete={(id) => onNavigate(`/users/${id}/unlock`)}
+            onUnlock={onUnlock}
           />
         ) : null}
       </Card>

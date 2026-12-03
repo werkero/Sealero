@@ -252,16 +252,22 @@ export function createAuthRoutes(service: AuthService, options: AuthRouteOptions
         if (!isEmptyCookieBody(body)) {
           throw new AuthServiceError(400, 'invalid_request', 'Cookie refresh requests must not include a token body.');
         }
-        const pair = await service.refresh(cookie.value ?? '');
+        // The device that is refreshing identifies itself so the server
+        // can tell a same-device retry/race (benign) from a different
+        // device replaying the token (theft). Sent as a header because
+        // cookie refreshes carry no body.
+        const requestingDeviceId = context.req.header('x-sealero-device-id') ?? undefined;
+        const pair = await service.refresh(cookie.value ?? '', requestingDeviceId);
         context.header('Set-Cookie', refreshCookie(pair.refresh_token));
         return context.json({ device_id: pair.device_id, access_token: pair.access_token });
       }
 
       const body: unknown = await readOptionalJson(context);
-      if (!isRecord(body) || !hasOnlyKeys(body, ['refresh_token']) || !requiredString(body['refresh_token'])) {
+      if (!isRecord(body) || !hasOnlyKeys(body, ['refresh_token', 'device_id']) || !requiredString(body['refresh_token']) || (body['device_id'] !== undefined && !requiredString(body['device_id']))) {
         throw new AuthServiceError(400, 'invalid_request', 'The refresh request is invalid.');
       }
-      return context.json(await service.refresh(body['refresh_token']));
+      const requestingDeviceId = typeof body['device_id'] === 'string' ? body['device_id'] : undefined;
+      return context.json(await service.refresh(body['refresh_token'], requestingDeviceId));
     } catch (error) {
       return authErrorResponse(context, error);
     }

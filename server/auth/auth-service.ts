@@ -1011,7 +1011,7 @@ export class AuthService {
     return result.value.tokenPair;
   }
 
-  async refresh(refreshToken: string): Promise<TokenPair> {
+  async refresh(refreshToken: string, requestingDeviceId?: string): Promise<TokenPair> {
     if (!isCanonicalRefreshToken(refreshToken)) {
       throw new AuthServiceError(401, 'invalid_token', 'The refresh token is invalid or expired.');
     }
@@ -1040,6 +1040,40 @@ export class AuthService {
         if (owner === null || isSet(owner.deviceRevokedAt) || isSet(owner.accountDisabledAt)) {
           return { kind: 'invalid' };
         }
+
+        // Same-device reuse: the token was rotated by a concurrent refresh
+        // or a retry from the very device it belongs to (a race, not
+        // theft). Recover by rotating that device's current token instead
+        // of revoking every device. A different device presenting the
+        // token falls through to the theft path below.
+        if (requestingDeviceId !== undefined && requestingDeviceId !== '' && requestingDeviceId === token.deviceId) {
+          const current = await transaction.findLatestRefreshTokenForDevice(token.userId, token.deviceId, now);
+          if (current !== null) {
+            const currentAbsoluteExpiresAt = dateValue(current.absoluteExpiresAt);
+            if (currentAbsoluteExpiresAt !== null) {
+              const rotatedCurrent = await transaction.markRefreshTokenRotated(current.id, now);
+              if (rotatedCurrent) {
+                const recoveredRefreshToken = createRefreshToken();
+                const nextExpiresAt = new Date(Math.min(now.getTime() + REFRESH_TOKEN_TTL_MS, currentAbsoluteExpiresAt.getTime()));
+                await transaction.insertRefreshToken({
+                  userId: token.userId,
+                  deviceId: token.deviceId,
+                  tokenHash: hashRefreshToken(recoveredRefreshToken),
+                  expiresAt: nextExpiresAt,
+                  absoluteExpiresAt: currentAbsoluteExpiresAt,
+                  createdAt: now,
+                });
+                const issued = createTokenPair(this.jwtKeys, token.userId, token.deviceId, recoveredRefreshToken, now);
+                return {
+                  kind: 'success',
+                  tokenPair: { device_id: issued.deviceId, access_token: issued.accessToken, refresh_token: issued.refreshToken },
+                };
+              }
+            }
+          }
+          // No recoverable current token: fall through to the theft path.
+        }
+
         const claimed = await transaction.claimRefreshReuseAlert(token.id, now);
         if (!claimed) return { kind: 'invalid' };
 

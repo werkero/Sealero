@@ -40,10 +40,18 @@ type SetupStep = 'master' | 'recovery'
  * page already has the session. On completion the caller navigates onward
  * (normally to the unlock page).
  */
-export function VaultSetupForm({ vaultClient, resolveUserId, onComplete }: {
+export function VaultSetupForm({ vaultClient, resolveUserId, onComplete, onUnlock }: {
   vaultClient: VaultClient
   resolveUserId: () => Promise<string>
   onComplete: (userId: string) => void
+  /**
+   * Unlocks the vault with the master password just set, so the user lands
+   * straight in the vault instead of re-entering it on the unlock page.
+   * Returns null on success (already navigated to the vault) or an error
+   * key on failure, in which case the caller falls back to the unlock page.
+   * Optional: without it the form behaves as before (navigate to /unlock).
+   */
+  onUnlock?: (password: string) => Promise<string | null>
 }) {
   const { t } = useTranslation(['common', 'auth'])
   const [step, setStep] = useState<SetupStep>('master')
@@ -108,7 +116,7 @@ export function VaultSetupForm({ vaultClient, resolveUserId, onComplete }: {
     }
   }
 
-  const submitRecovery = (event: FormEvent<HTMLFormElement>) => {
+  const submitRecovery = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setErrorKey(null)
     const words = recoveryKey.split(' ')
@@ -120,6 +128,13 @@ export function VaultSetupForm({ vaultClient, resolveUserId, onComplete }: {
     if (!matches) {
       setErrorKey('recoveryKeyMismatch')
       return
+    }
+    // The master password was just used to create the vault key, so unlock
+    // with it directly instead of sending the user to /unlock to re-enter
+    // it. On failure fall back to the unlock page for a manual retry.
+    if (onUnlock) {
+      const failure = await onUnlock(masterPassword)
+      if (!failure) return
     }
     onComplete(userId)
   }
@@ -267,11 +282,12 @@ export function VaultSetupForm({ vaultClient, resolveUserId, onComplete }: {
  * out to exist after all — or the existence check itself fails — the user
  * is sent to the unlock page instead of being shown this form.
  */
-export function VaultSetup({ user, vaultClient, onNavigate, onAppearanceChange }: {
+export function VaultSetup({ user, vaultClient, onNavigate, onAppearanceChange, onUnlock }: {
   user: VaultIdentity
   vaultClient: VaultClient
   onNavigate: (path: string, replace?: boolean) => void
   onAppearanceChange: (preference: AppearancePreference) => void
+  onUnlock?: (password: string) => Promise<string | null>
 }) {
   const { t } = useTranslation(['common', 'auth'])
   const [ready, setReady] = useState(false)
@@ -299,6 +315,7 @@ export function VaultSetup({ user, vaultClient, onNavigate, onAppearanceChange }
               vaultClient={vaultClient}
               resolveUserId={async () => user.id}
               onComplete={(id) => onNavigate(`/users/${id}/unlock`)}
+              onUnlock={onUnlock}
             />
           </>
         ) : null}

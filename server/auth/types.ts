@@ -178,6 +178,14 @@ export interface AuthTransaction {
   /** Serializes all login-refresh transactions for one account before any refresh-token row lock. */
   lockRefreshUser(userId: string): Promise<boolean>;
   findRefreshTokenForUpdate(tokenHash: string): Promise<RefreshTokenRecord | null>;
+  /**
+   * Finds the most recently created unrevoked, unexpired refresh token for a
+   * device, locked for update. Used to recover a same-device refresh race:
+   * when the presented token was already rotated by a concurrent refresh
+   * from the same device, the caller rotates this token instead of
+   * treating the replay as theft.
+   */
+  findLatestRefreshTokenForDevice(userId: string, deviceId: string, now: Date): Promise<RefreshTokenRecord | null>;
   findRefreshOwnerStatus(userId: string, deviceId: string): Promise<RefreshOwnerStatus | null>;
   claimRefreshReuseAlert(refreshTokenId: string, claimedAt: Date): Promise<boolean>;
   revokeAllDevices(userId: string, revokedAt: Date): Promise<void>;

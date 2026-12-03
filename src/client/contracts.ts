@@ -116,6 +116,12 @@ export interface VaultClient {
    */
   updateUserProfile(input: { display_name?: string; avatar_url?: string }, signal?: AbortSignal): Promise<VaultIdentity>
   /**
+   * Changes the current user's login password (POST /v1/auth/change-password,
+   * System Design §5.1). Requires the current password; the new password
+   * must satisfy the login-password rules (min 8). Resolves on 204.
+   */
+  changePassword(oldLoginPassword: string, newLoginPassword: string, signal?: AbortSignal): Promise<void>
+  /**
    * Lists the current user's unread published announcements (GET
    * /v1/announcements, System Design §5.1). Used by the vault
    * notification bell; an empty list means no unread announcements.

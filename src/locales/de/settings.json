@@ -1,5 +1,6 @@
 {
   "accountId": "Konto-ID",
+  "accountIdDescription": "Eine eindeutige Kennung, die bei der Registrierung erstellt wurde. Sie kann nicht geändert werden.",
   "accountTitle": "Konto",
   "appearanceTitle": "Darstellung",
   "autoLockTitle": "Automatische Sperre",
@@ -52,6 +53,8 @@
   },
   "minutes": "Minuten",
   "displayName": "Anzeigename",
+  "displayNameDescription": "Bitte geben Sie Ihren vollständigen Namen oder einen Anzeigenamen ein, mit dem Sie sich wohlfühlen.",
+  "displayNameHint": "Bitte verwenden Sie maximal 64 Zeichen.",
   "avatarUrl": "Avatar-URL",
   "save": "Speichern",
   "deleteAccountTitle": "Konto löschen",
@@ -78,5 +81,19 @@
   "notifyEmailDescription": "Beim Veröffentlichen einer Ankündigung zusätzlich eine E-Mail an deine E-Mail-Adresse senden.",
   "notificationsLoading": "Wird geladen",
   "avatarTitle": "Avatar",
-  "emailTitle": "E-Mail"
+  "avatarDescription": "Dies ist Ihr Avatar. Geben Sie einen Bildlink ein, um ihn zu ändern.",
+  "avatarHint": "Ein Avatar ist optional, wird aber dringend empfohlen.",
+  "emailTitle": "E-Mail",
+  "emailDescription": "Wird für die Anmeldung und Bestätigungscodes verwendet. Sie kann nicht geändert werden.",
+  "changeLoginPasswordTitle": "Anmeldepasswort ändern",
+  "changeLoginPasswordDescription": "Ändern Sie das Passwort, mit dem Sie sich bei Sealero anmelden.",
+  "changeLoginPasswordEdit": "Ändern",
+  "changeLoginPasswordCurrentLabel": "Aktuelles Anmeldepasswort",
+  "changeLoginPasswordNewLabel": "Neues Anmeldepasswort",
+  "changeLoginPasswordConfirmLabel": "Neues Anmeldepasswort bestätigen",
+  "changeLoginPasswordTooShort": "Das neue Anmeldepasswort muss mindestens 8 Zeichen lang sein",
+  "changeLoginPasswordMismatch": "Die neuen Anmeldepasswörter stimmen nicht überein",
+  "changeLoginPasswordWrongCurrent": "Das aktuelle Anmeldepasswort ist falsch",
+  "changeLoginPasswordFailed": "Anmeldepasswort konnte nicht geändert werden, bitte später erneut versuchen",
+  "changeLoginPasswordSuccess": "Anmeldepasswort geändert"
 }

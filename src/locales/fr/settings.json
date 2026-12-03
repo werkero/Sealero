@@ -1,5 +1,6 @@
 {
   "accountId": "ID du compte",
+  "accountIdDescription": "Un identifiant unique généré lors de l’inscription. Il ne peut pas être modifié.",
   "accountTitle": "Compte",
   "appearanceTitle": "Apparence",
   "autoLockTitle": "Verrouillage automatique",
@@ -52,6 +53,8 @@
   },
   "minutes": "minutes",
   "displayName": "Nom d'affichage",
+  "displayNameDescription": "Veuillez saisir votre nom complet ou un nom d’affichage qui vous convient.",
+  "displayNameHint": "Veuillez utiliser 64 caractères au maximum.",
   "avatarUrl": "URL de l'avatar",
   "save": "Enregistrer",
   "deleteAccountTitle": "Supprimer le compte",
@@ -78,5 +81,19 @@
   "notifyEmailDescription": "Envoyer aussi un e-mail dans ta boîte de réception quand une annonce est publiée.",
   "notificationsLoading": "Chargement",
   "avatarTitle": "Avatar",
-  "emailTitle": "E-mail"
+  "avatarDescription": "Ceci est votre avatar. Saisissez un lien d’image pour le modifier.",
+  "avatarHint": "Un avatar est facultatif mais fortement recommandé.",
+  "emailTitle": "E-mail",
+  "emailDescription": "Utilisé pour la connexion et les codes de vérification. Il ne peut pas être modifié.",
+  "changeLoginPasswordTitle": "Modifier le mot de passe de connexion",
+  "changeLoginPasswordDescription": "Modifiez le mot de passe que vous utilisez pour vous connecter à Sealero.",
+  "changeLoginPasswordEdit": "Modifier",
+  "changeLoginPasswordCurrentLabel": "Mot de passe de connexion actuel",
+  "changeLoginPasswordNewLabel": "Nouveau mot de passe de connexion",
+  "changeLoginPasswordConfirmLabel": "Confirmer le nouveau mot de passe de connexion",
+  "changeLoginPasswordTooShort": "Le nouveau mot de passe de connexion doit contenir au moins 8 caractères",
+  "changeLoginPasswordMismatch": "Les nouveaux mots de passe de connexion ne correspondent pas",
+  "changeLoginPasswordWrongCurrent": "Le mot de passe de connexion actuel est incorrect",
+  "changeLoginPasswordFailed": "Échec de la modification du mot de passe de connexion, veuillez réessayer plus tard",
+  "changeLoginPasswordSuccess": "Mot de passe de connexion modifié"
 }

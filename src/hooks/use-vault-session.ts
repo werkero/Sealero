@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { UnlockedSessionBlob, VaultClient, VaultIdentity, VaultItem, VaultItemInput, VaultListItem } from '../client/contracts'
+import { VaultApiError } from '../client/http-vault-client'
 import { probeAdminAccess } from '../client/admin-status'
 import { DEFAULT_AUTO_LOCK_MINUTES, hasIdleExpired } from './auto-lock-policy'
 import { clearLastActiveAt, clearUnlockedSession, readLastActiveAt, readUnlockedSession, saveUnlockedSession, writeLastActiveAt } from './vault-session-storage'
@@ -445,6 +446,21 @@ export function useVaultSession(client: VaultClient) {
   }, [client])
 
   /**
+   * Changes the login password (old + new, no email code — the user is
+   * already logged in). Returns null on success, the server error code
+   * on failure (e.g. `invalid_credentials` for a wrong current password).
+   */
+  const changeLoginPassword = useCallback(async (oldLoginPassword: string, newLoginPassword: string): Promise<string | null> => {
+    try {
+      await client.changePassword(oldLoginPassword, newLoginPassword)
+      return null
+    } catch (error) {
+      if (error instanceof VaultApiError) return error.code
+      return 'request_failed'
+    }
+  }, [client])
+
+  /**
    * Clears the local session state (React state + stored unlock + client
    * lock). Used by logout and by the session-expired handler: when the
    * refresh token dies mid-session the client notifies us, and clearing
@@ -486,5 +502,5 @@ export function useVaultSession(client: VaultClient) {
     client.lock()
   }, [cancelPending, client])
 
-  return { user, isUnlocked, isAdmin, sessionChecked, items, selectedItem, loadingItemId, autoLockMinutes, lockedAfterLogin, updateAutoLockMinutes, updateUserProfile, restoreSession, login, unlock, loadItem, createItem, updateItem, deleteItem, clearSelectedItem, lock, logout }
+  return { user, isUnlocked, isAdmin, sessionChecked, items, selectedItem, loadingItemId, autoLockMinutes, lockedAfterLogin, updateAutoLockMinutes, updateUserProfile, changeLoginPassword, restoreSession, login, unlock, loadItem, createItem, updateItem, deleteItem, clearSelectedItem, lock, logout }
 }

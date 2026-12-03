@@ -1,5 +1,6 @@
 {
   "accountId": "Account ID",
+  "accountIdDescription": "A unique identifier generated at registration. It cannot be changed.",
   "accountTitle": "Account",
   "appearanceTitle": "Appearance",
   "autoLockTitle": "Automatic lock",
@@ -52,6 +53,8 @@
   },
   "minutes": "minutes",
   "displayName": "Display name",
+  "displayNameDescription": "Please enter your full name, or a display name you are comfortable with.",
+  "displayNameHint": "Please use 64 characters at maximum.",
   "avatarUrl": "Avatar URL",
   "save": "Save",
   "deleteAccountTitle": "Delete account",
@@ -78,5 +81,19 @@
   "notifyEmailDescription": "Also send an email to your inbox when an announcement is published.",
   "notificationsLoading": "Loading",
   "avatarTitle": "Avatar",
-  "emailTitle": "Email"
+  "avatarDescription": "This is your avatar. Enter an image link to change it.",
+  "avatarHint": "An avatar is optional but strongly recommended.",
+  "emailTitle": "Email",
+  "emailDescription": "Used for sign-in and verification codes. It cannot be changed.",
+  "changeLoginPasswordTitle": "Change login password",
+  "changeLoginPasswordDescription": "Change the password you use to sign in to Sealero.",
+  "changeLoginPasswordEdit": "Change",
+  "changeLoginPasswordCurrentLabel": "Current login password",
+  "changeLoginPasswordNewLabel": "New login password",
+  "changeLoginPasswordConfirmLabel": "Confirm new login password",
+  "changeLoginPasswordTooShort": "The new login password must be at least 8 characters",
+  "changeLoginPasswordMismatch": "The new login passwords do not match",
+  "changeLoginPasswordWrongCurrent": "The current login password is incorrect",
+  "changeLoginPasswordFailed": "Failed to change the login password, please try again later",
+  "changeLoginPasswordSuccess": "Login password changed"
 }

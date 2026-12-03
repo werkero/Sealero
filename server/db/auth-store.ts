@@ -1104,6 +1104,17 @@ class SqlAuthTransaction implements AuthTransaction {
     return row ? mapRefresh(row) : null;
   }
 
+  async findLatestRefreshTokenForDevice(userId: string, deviceId: string, now: Date): Promise<RefreshTokenRecord | null> {
+    const row = await first<RefreshRow>(this.connection,
+      `SELECT id, user_id, device_id, token_hash, expires_at, absolute_expires_at,
+              revoked_at, revoked_reason, reuse_alerted_at
+       FROM refresh_tokens
+       WHERE user_id = $1 AND device_id = $2 AND revoked_at IS NULL
+         AND expires_at > $3 AND absolute_expires_at > $3
+       ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [userId, deviceId, now]);
+    return row ? mapRefresh(row) : null;
+  }
+
   async findRefreshOwnerStatus(userId: string, deviceId: string): Promise<RefreshOwnerStatus | null> {
     const row = await first<OwnerStatusRow>(this.connection,
       `SELECT u.email, u.disabled_at AS account_disabled_at, d.revoked_at AS device_revoked_at

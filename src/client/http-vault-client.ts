@@ -44,9 +44,69 @@ function throwIfAborted(signal?: AbortSignal) {
   throw error
 }
 
-function deviceName(): string {
-  const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform
-  return platform ? `Web · ${platform}` : 'Web'
+/** Browser brand + major version ("Chrome 131", "Edge 131") for the device name. */
+function browserName(): { name: string; version?: string } | undefined {
+  const brands = (navigator as Navigator & { userAgentData?: { brands?: Array<{ brand?: unknown; version?: unknown }> } }).userAgentData?.brands
+  if (Array.isArray(brands)) {
+    for (const entry of brands) {
+      const brand = (entry as { brand?: unknown; version?: unknown } | null)?.brand
+      if (typeof brand !== 'string' || brand === '' || brand === 'Chromium' || brand.startsWith('Not')) continue
+      const version = (entry as { version?: unknown } | null)?.version
+      const major = typeof version === 'string' ? version.split('.')[0] : undefined
+      // "Google Chrome" -> "Chrome", "Microsoft Edge" -> "Edge".
+      return { name: brand.replace(/^(Google |Microsoft )/, ''), version: major }
+    }
+  }
+  // Fallback to the user-agent string (Firefox, Safari, older browsers).
+  const ua = navigator.userAgent
+  const versioned = (pattern: RegExp, name: string): { name: string; version: string } | undefined => {
+    const version = ua.match(pattern)?.[1]
+    return version !== undefined ? { name, version } : undefined
+  }
+  return (
+    versioned(/Firefox\/(\d+)/, 'Firefox') ??
+    versioned(/Edg\/(\d+)/, 'Edge') ??
+    versioned(/OPR\/(\d+)/, 'Opera') ??
+    versioned(/Chrome\/(\d+)/, 'Chrome') ??
+    versioned(/Version\/(\d+).*Safari\//, 'Safari')
+  )
+}
+
+/** OS name + version ("Windows 11", "macOS 14"). Uses the async high-entropy platformVersion; falls back to the bare platform name. */
+async function osName(): Promise<string> {
+  const uad = navigator as Navigator & { userAgentData?: { platform?: string; getHighEntropyValues?: (hints: string[]) => Promise<{ platformVersion?: unknown }> } }
+  const platform = uad.userAgentData?.platform
+  if (!platform) return 'Web'
+  if (platform !== 'Windows' && platform !== 'macOS') return platform
+  try {
+    const values = await Promise.race([
+      uad.userAgentData?.getHighEntropyValues?.(['platformVersion']),
+      new Promise<undefined>((resolve) => window.setTimeout(() => resolve(undefined), 1000)),
+    ])
+    const platformVersion = (values as { platformVersion?: unknown } | undefined)?.platformVersion
+    if (typeof platformVersion !== 'string' || platformVersion === '') return platform
+    const major = Number(platformVersion.split('.')[0])
+    if (!Number.isFinite(major)) return platform
+    if (platform === 'Windows') {
+      // Windows 11 reports platformVersion 13+; Windows 10 reports 10.
+      return major >= 13 ? 'Windows 11' : 'Windows 10'
+    }
+    // macOS: platformVersion is the macOS version (e.g. "14.2.1" -> macOS 14).
+    return `macOS ${major}`
+  } catch {
+    return platform
+  }
+}
+
+/** Detailed device name, e.g. "Chrome 131 · Windows 11". Falls back gracefully when version info is unavailable. */
+async function deviceName(): Promise<string> {
+  const browser = browserName()
+  const os = await osName()
+  if (browser) {
+    const browserLabel = browser.version ? `${browser.name} ${browser.version}` : browser.name
+    return os === 'Web' ? browserLabel : `${browserLabel} · ${os}`
+  }
+  return os === 'Web' ? 'Web' : `Web · ${os}`
 }
 
 function loadStoredDeviceId(): string | undefined {
@@ -243,7 +303,15 @@ export function createHttpVaultClient(baseUrl = ''): VaultClient {
       // rotated. A tab that cannot get the lock in time proceeds anyway.
       const holder = await waitForRefreshLock()
       try {
-        const response = await fetch(`${baseUrl}/v1/auth/refresh`, { method: 'POST', credentials: 'include' })
+        // Identify the refreshing device so the server can tell a
+        // same-device retry/race (benign) from a different device
+        // replaying the token (theft). The refresh token lives in a
+        // shared HttpOnly cookie, so the device id travels as a header.
+        const response = await fetch(`${baseUrl}/v1/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          ...(deviceId ? { headers: { 'X-Sealero-Device-Id': deviceId } } : {}),
+        })
         if (!response.ok) {
           const code = await readErrorCode(response)
           throw new VaultApiError(code ?? 'unauthorized', response.status)
@@ -457,7 +525,7 @@ export function createHttpVaultClient(baseUrl = ''): VaultClient {
         body: JSON.stringify({
           email: email.trim(),
           login_password: loginPassword,
-          device_name: deviceName(),
+          device_name: await deviceName(),
           device_type: 'web',
           ...(deviceId ? { device_id: deviceId } : {}),
         }),
@@ -594,6 +662,16 @@ export function createHttpVaultClient(baseUrl = ''): VaultClient {
         throw new VaultApiError('invalid_response', 500)
       }
       return { id: profile.id, email: profile.email, display_name: profile.display_name, avatar_url: profile.avatar_url }
+    },
+
+    async changePassword(oldLoginPassword: string, newLoginPassword: string, signal?: AbortSignal): Promise<void> {
+      throwIfAborted(signal)
+      if (!accessToken) throw new VaultApiError('unauthorized', 401)
+      await request<void>('/v1/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ old_login_password: oldLoginPassword, new_login_password: newLoginPassword }),
+      }, signal)
     },
 
     async listUnreadAnnouncements(signal?: AbortSignal): Promise<UserAnnouncement[]> {

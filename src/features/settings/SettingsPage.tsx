@@ -4,13 +4,13 @@ import type { VaultIdentity } from '../../client/contracts'
 import { VaultApiError } from '../../client/http-vault-client'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '../../components/ui/card'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../../components/ui/card'
 import { Checkbox } from '../../components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/ui/dialog'
 import { Input } from '../../components/ui/input'
 import { UserAvatar } from '../../components/UserAvatar'
 
-export function SettingsPage({ user, onRequestDeleteCode, onDeleteAccount, onLogout, isAdmin, autoLockMinutes, onAutoLockMinutesChange, onUpdateUserProfile }: {
+export function SettingsPage({ user, onRequestDeleteCode, onDeleteAccount, onLogout, isAdmin, autoLockMinutes, onAutoLockMinutesChange, onUpdateUserProfile, onChangeLoginPassword }: {
   user: VaultIdentity
   /** Sends the 6-digit account-deletion code to the user's email. */
   onRequestDeleteCode: () => Promise<void>
@@ -23,12 +23,21 @@ export function SettingsPage({ user, onRequestDeleteCode, onDeleteAccount, onLog
   autoLockMinutes: number
   onAutoLockMinutesChange: (minutes: number) => Promise<boolean>
   onUpdateUserProfile: (input: { display_name?: string; avatar_url?: string }) => Promise<boolean>
+  /** Changes the login password; null on success, the server error code on failure. */
+  onChangeLoginPassword: (oldLoginPassword: string, newLoginPassword: string) => Promise<string | null>
 }) {
   const { t } = useTranslation(['settings', 'backup', 'vault', 'common'])
   const [profileDisplayName, setProfileDisplayName] = useState(user.display_name ?? '')
   const [profileAvatarUrl, setProfileAvatarUrl] = useState(user.avatar_url ?? '')
   const [profileBusy, setProfileBusy] = useState(false)
   const [profileError, setProfileError] = useState('')
+  const [currentLoginPassword, setCurrentLoginPassword] = useState('')
+  const [newLoginPassword, setNewLoginPassword] = useState('')
+  const [confirmLoginPassword, setConfirmLoginPassword] = useState('')
+  const [loginPasswordFormOpen, setLoginPasswordFormOpen] = useState(false)
+  const [loginPasswordBusy, setLoginPasswordBusy] = useState(false)
+  const [loginPasswordError, setLoginPasswordError] = useState('')
+  const [loginPasswordSuccess, setLoginPasswordSuccess] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [adminDeleteDialogOpen, setAdminDeleteDialogOpen] = useState(false)
   const [deletePassword, setDeletePassword] = useState('')
@@ -112,47 +121,114 @@ export function SettingsPage({ user, onRequestDeleteCode, onDeleteAccount, onLog
     if (!ok) setProfileError('vault:saveFailed')
   }, [profileBusy, profileChanged, profileDisplayName, profileAvatarUrl, onUpdateUserProfile])
 
+  const resetLoginPasswordForm = useCallback(() => {
+    setCurrentLoginPassword('')
+    setNewLoginPassword('')
+    setConfirmLoginPassword('')
+    setLoginPasswordError('')
+    setLoginPasswordFormOpen(false)
+  }, [])
+
+  const saveLoginPassword = useCallback(async () => {
+    if (loginPasswordBusy) return
+    setLoginPasswordError('')
+    setLoginPasswordSuccess(false)
+    if (newLoginPassword.length < 8) {
+      setLoginPasswordError('changeLoginPasswordTooShort')
+      return
+    }
+    if (newLoginPassword !== confirmLoginPassword) {
+      setLoginPasswordError('changeLoginPasswordMismatch')
+      return
+    }
+    setLoginPasswordBusy(true)
+    const failure = await onChangeLoginPassword(currentLoginPassword, newLoginPassword)
+    setLoginPasswordBusy(false)
+    if (failure) {
+      setLoginPasswordError(failure === 'invalid_credentials' ? 'changeLoginPasswordWrongCurrent' : 'changeLoginPasswordFailed')
+      return
+    }
+    resetLoginPasswordForm()
+    setLoginPasswordSuccess(true)
+  }, [loginPasswordBusy, currentLoginPassword, newLoginPassword, confirmLoginPassword, onChangeLoginPassword, resetLoginPasswordForm])
+
   return (
     <div className="w-full space-y-6 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
-      <Card aria-labelledby="settings-account-title">
-        <CardHeader>
-          <CardTitle id="settings-account-title" className="scroll-mt-16 text-lg tracking-tight">{t('settings:accountId')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="break-all text-sm font-medium">{user.id}</p>
-        </CardContent>
-      </Card>
-
       <Card aria-labelledby="settings-avatar-title">
         <CardHeader>
-          <CardTitle id="settings-avatar-title" className="scroll-mt-16 text-lg tracking-tight">{t('settings:avatarTitle')}</CardTitle>
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-1.5">
+              <CardTitle id="settings-avatar-title" className="scroll-mt-16 text-lg tracking-tight">{t('settings:avatarTitle')}</CardTitle>
+              <CardDescription>{t('settings:avatarDescription')}</CardDescription>
+            </div>
+            <UserAvatar displayName={user.display_name} avatarUrl={user.avatar_url} email={user.email} className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-full bg-primary text-xl font-semibold text-primary-foreground" />
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <UserAvatar displayName={user.display_name} avatarUrl={user.avatar_url} email={user.email} className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-full bg-primary text-lg font-semibold text-primary-foreground" />
-          <label className="grid gap-1.5"><span className="text-sm font-medium">{t('settings:avatarUrl')}</span><Input value={profileAvatarUrl} placeholder="https://" onChange={(event) => setProfileAvatarUrl(event.target.value)} /></label>
+          <label className="grid gap-1.5"><span className="text-sm font-medium">{t('settings:avatarUrl')}</span><Input value={profileAvatarUrl} placeholder="https://" className="w-full max-w-[300px]" onChange={(event) => setProfileAvatarUrl(event.target.value)} /></label>
           {profileError ? <p className="text-sm font-medium text-destructive" role="alert">{t(profileError)}</p> : null}
         </CardContent>
-        <CardFooter className="border-t"><Button type="button" className="ml-auto" disabled={profileBusy || !profileChanged} onClick={() => void saveProfile()}>{t('settings:save')}</Button></CardFooter>
+        <CardFooter className="border-t"><span className="text-sm text-muted-foreground">{t('settings:avatarHint')}</span><Button type="button" className="ml-auto" disabled={profileBusy || !profileChanged} onClick={() => void saveProfile()}>{t('settings:save')}</Button></CardFooter>
       </Card>
 
       <Card aria-labelledby="settings-display-name-title">
         <CardHeader>
           <CardTitle id="settings-display-name-title" className="scroll-mt-16 text-lg tracking-tight">{t('settings:displayName')}</CardTitle>
+          <CardDescription>{t('settings:displayNameDescription')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <Input value={profileDisplayName} placeholder={user.email} maxLength={64} aria-label={t('settings:displayName')} onChange={(event) => setProfileDisplayName(event.target.value)} />
+          <Input value={profileDisplayName} placeholder={user.email} maxLength={64} aria-label={t('settings:displayName')} className="w-full max-w-[300px]" onChange={(event) => setProfileDisplayName(event.target.value)} />
           {profileError ? <p className="text-sm font-medium text-destructive" role="alert">{t(profileError)}</p> : null}
         </CardContent>
-        <CardFooter className="border-t"><Button type="button" className="ml-auto" disabled={profileBusy || !profileChanged} onClick={() => void saveProfile()}>{t('settings:save')}</Button></CardFooter>
+        <CardFooter className="border-t"><span className="text-sm text-muted-foreground">{t('settings:displayNameHint')}</span><Button type="button" className="ml-auto" disabled={profileBusy || !profileChanged} onClick={() => void saveProfile()}>{t('settings:save')}</Button></CardFooter>
+      </Card>
+
+      <Card aria-labelledby="settings-account-title">
+        <CardHeader>
+          <CardTitle id="settings-account-title" className="scroll-mt-16 text-lg tracking-tight">{t('settings:accountId')}</CardTitle>
+          <CardDescription>{t('settings:accountIdDescription')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="break-all font-mono text-sm">{user.id}</p>
+        </CardContent>
       </Card>
 
       <Card aria-labelledby="settings-email-title">
         <CardHeader>
           <CardTitle id="settings-email-title" className="scroll-mt-16 text-lg tracking-tight">{t('settings:emailTitle')}</CardTitle>
+          <CardDescription>{t('settings:emailDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           <p className="break-all text-sm font-medium">{user.email}</p>
         </CardContent>
+      </Card>
+
+      <Card aria-labelledby="settings-change-login-password-title">
+        <CardHeader>
+          <CardTitle id="settings-change-login-password-title" className="scroll-mt-16 text-lg tracking-tight">{t('settings:changeLoginPasswordTitle')}</CardTitle>
+          <CardDescription>{t('settings:changeLoginPasswordDescription')}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {loginPasswordFormOpen ? (
+            <>
+              <label className="grid gap-1.5"><span className="text-sm font-medium">{t('settings:changeLoginPasswordCurrentLabel')}</span><Input type="password" autoComplete="current-password" value={currentLoginPassword} className="w-full max-w-[300px]" onChange={(event) => setCurrentLoginPassword(event.target.value)} /></label>
+              <label className="grid gap-1.5"><span className="text-sm font-medium">{t('settings:changeLoginPasswordNewLabel')}</span><Input type="password" autoComplete="new-password" value={newLoginPassword} className="w-full max-w-[300px]" onChange={(event) => setNewLoginPassword(event.target.value)} /></label>
+              <label className="grid gap-1.5"><span className="text-sm font-medium">{t('settings:changeLoginPasswordConfirmLabel')}</span><Input type="password" autoComplete="new-password" value={confirmLoginPassword} className="w-full max-w-[300px]" onChange={(event) => setConfirmLoginPassword(event.target.value)} /></label>
+            </>
+          ) : null}
+        </CardContent>
+        <CardFooter className="border-t">
+          {loginPasswordError ? <p className="text-sm font-medium text-destructive" role="alert">{t(`settings:${loginPasswordError}`)}</p> : null}
+          {!loginPasswordError && loginPasswordSuccess ? <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400" role="status">{t('settings:changeLoginPasswordSuccess')}</p> : null}
+          {loginPasswordFormOpen ? (
+            <div className="ml-auto flex gap-2">
+              <Button type="button" variant="outline" onClick={() => resetLoginPasswordForm()}>{t('common:cancel')}</Button>
+              <Button type="button" disabled={loginPasswordBusy || !currentLoginPassword || !newLoginPassword || !confirmLoginPassword} onClick={() => void saveLoginPassword()}>{t('settings:save')}</Button>
+            </div>
+          ) : (
+            <Button type="button" variant="outline" className="ml-auto" onClick={() => { setLoginPasswordSuccess(false); setLoginPasswordFormOpen(true) }}>{t('settings:changeLoginPasswordEdit')}</Button>
+          )}
+        </CardFooter>
       </Card>
 
       <Card aria-labelledby="settings-server-title">

@@ -115,6 +115,8 @@ export interface AppRoutesProps {
   onAutoLockMinutesChange: (minutes: number) => Promise<boolean>
   /** Updates the display name / avatar URL; resolves false when the server rejects it. */
   onUpdateUserProfile: (input: { display_name?: string; avatar_url?: string }) => Promise<boolean>
+  /** Changes the login password (old + new, no email code); null on success, the server error code on failure. */
+  onChangeLoginPassword: (oldLoginPassword: string, newLoginPassword: string) => Promise<string | null>
   /** KEK-only v3 container for cloud backup; null when the vault is locked. */
   onExportBackup: () => Promise<Uint8Array | null>
   /** Full v3 container (KEK + recovery-key wrappings) for manual export. */
@@ -141,9 +143,9 @@ function UnlockRoute(props: AppRoutesProps) {
  */
 function SetupRoute(props: AppRoutesProps) {
   const { userId } = useParams()
-  const { user, vaultClient, onNavigate, onAppearanceChange } = props
+  const { user, vaultClient, onNavigate, onAppearanceChange, onUnlock } = props
   if (user && userId === user.id) {
-    return <VaultSetup user={user} vaultClient={vaultClient} onNavigate={onNavigate} onAppearanceChange={onAppearanceChange} />
+    return <VaultSetup user={user} vaultClient={vaultClient} onNavigate={onNavigate} onAppearanceChange={onAppearanceChange} onUnlock={onUnlock} />
   }
   return <Login onLogin={props.onLogin} onNavigate={onNavigate} onAppearanceChange={onAppearanceChange} />
 }
@@ -163,7 +165,7 @@ function AdminRoute(props: AppRoutesProps) {
 function VaultRoute(props: AppRoutesProps & { screen: 'vault' | 'generator' | 'settings' | 'health' | 'confirmations' | 'devices' | 'backup' | 'notifications' }) {
   const { userId, itemId } = useParams()
   const { t } = useTranslation(['common', 'vault', 'settings', 'backup'])
-  const { user, vaultClient, isUnlocked, isAdmin, items, selectedItem, loadingItemId, detailLoadErrorId, screen, onNavigate, onLogin, onLock, onLogout, onOpenItem, onCreateItem, onUpdateItem, onImportCreateItem, onImportUpdateItem, onDeleteItem, onCopy, loadHealthItem, appearancePreference, onAppearanceChange, onExportBackup, onExportBackupFull, onRequestDeleteCode, onDeleteAccount, getAccessToken, refreshAccessToken, autoLockMinutes, onAutoLockMinutesChange, onUpdateUserProfile } = props
+  const { user, vaultClient, isUnlocked, isAdmin, items, selectedItem, loadingItemId, detailLoadErrorId, screen, onNavigate, onLogin, onLock, onLogout, onOpenItem, onCreateItem, onUpdateItem, onImportCreateItem, onImportUpdateItem, onDeleteItem, onCopy, loadHealthItem, appearancePreference, onAppearanceChange, onExportBackup, onExportBackupFull, onRequestDeleteCode, onDeleteAccount, getAccessToken, refreshAccessToken, autoLockMinutes, onAutoLockMinutesChange, onUpdateUserProfile, onChangeLoginPassword } = props
 
   if (!user || userId !== user.id || !isUnlocked) {
     return <Login onLogin={onLogin} onNavigate={onNavigate} onAppearanceChange={onAppearanceChange} />
@@ -185,7 +187,7 @@ function VaultRoute(props: AppRoutesProps & { screen: 'vault' | 'generator' | 's
   if (screen === 'settings') {
     return (
       <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" vaultClient={vaultClient} activeNav="none" isAdmin={isAdmin} settingsNav title={t('settings:title')} onFilterChange={() => onNavigate(`/users/${user.id}`)} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
-        <SettingsPage user={user} onRequestDeleteCode={onRequestDeleteCode} onDeleteAccount={onDeleteAccount} onLogout={onLogout} isAdmin={isAdmin} autoLockMinutes={autoLockMinutes} onAutoLockMinutesChange={onAutoLockMinutesChange} onUpdateUserProfile={onUpdateUserProfile} />
+        <SettingsPage user={user} onRequestDeleteCode={onRequestDeleteCode} onDeleteAccount={onDeleteAccount} onLogout={onLogout} isAdmin={isAdmin} autoLockMinutes={autoLockMinutes} onAutoLockMinutesChange={onAutoLockMinutesChange} onUpdateUserProfile={onUpdateUserProfile} onChangeLoginPassword={onChangeLoginPassword} />
       </VaultLayout>
     )
   }
@@ -239,7 +241,7 @@ export function AppRoutes(props: AppRoutesProps) {
       <Route path="/terms" element={<LegalPage doc="terms" onNavigate={onNavigate} onAppearanceChange={onAppearanceChange} />} />
       <Route path="/privacy" element={<LegalPage doc="privacy" onNavigate={onNavigate} onAppearanceChange={onAppearanceChange} />} />
       <Route path="/login" element={<Login onLogin={onLogin} onNavigate={onNavigate} onAppearanceChange={onAppearanceChange} />} />
-      <Route path="/register" element={<Register vaultClient={vaultClient} onSessionLogin={onSessionLogin} onNavigate={onNavigate} onAppearanceChange={onAppearanceChange} />} />
+      <Route path="/register" element={<Register vaultClient={vaultClient} onSessionLogin={onSessionLogin} onNavigate={onNavigate} onAppearanceChange={onAppearanceChange} onUnlock={props.onUnlock} />} />
       <Route path="/forgot-password" element={<ForgotPassword vaultClient={vaultClient} onNavigate={onNavigate} onAppearanceChange={onAppearanceChange} />} />
       <Route path="/admin" element={<AdminRoute {...props} />} />
       <Route path="/users/:userId" element={<VaultRoute {...props} screen="vault" />} />

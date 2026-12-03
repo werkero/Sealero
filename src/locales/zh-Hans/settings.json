@@ -1,5 +1,6 @@
 {
   "accountId": "账户 ID",
+  "accountIdDescription": "注册时生成的唯一标识，不可修改。",
   "accountTitle": "账户",
   "appearanceTitle": "外观",
   "autoLockTitle": "自动锁定",
@@ -52,6 +53,8 @@
   },
   "minutes": "分钟",
   "displayName": "显示名称",
+  "displayNameDescription": "请输入你的全名，或一个你觉得舒服的显示名称。",
+  "displayNameHint": "最多 64 个字符。",
   "avatarUrl": "头像链接",
   "save": "保存",
   "deleteAccountTitle": "删除账号",
@@ -78,5 +81,19 @@
   "notifyEmailDescription": "发布公告时，同时发送一封邮件到你的邮箱。",
   "notificationsLoading": "加载中",
   "avatarTitle": "头像",
-  "emailTitle": "邮箱"
+  "avatarDescription": "这是你的头像。填入图片链接即可更换。",
+  "avatarHint": "头像是可选的，但强烈建议设置。",
+  "emailTitle": "邮箱",
+  "emailDescription": "用于登录和接收验证码，不可修改。",
+  "changeLoginPasswordTitle": "修改登录密码",
+  "changeLoginPasswordDescription": "修改用于登录 Sealero 的密码。",
+  "changeLoginPasswordEdit": "修改",
+  "changeLoginPasswordCurrentLabel": "当前登录密码",
+  "changeLoginPasswordNewLabel": "新登录密码",
+  "changeLoginPasswordConfirmLabel": "确认新登录密码",
+  "changeLoginPasswordTooShort": "新登录密码至少 8 位",
+  "changeLoginPasswordMismatch": "两次输入的新登录密码不一致",
+  "changeLoginPasswordWrongCurrent": "当前登录密码不正确",
+  "changeLoginPasswordFailed": "修改登录密码失败，请稍后再试",
+  "changeLoginPasswordSuccess": "登录密码已修改"
 }

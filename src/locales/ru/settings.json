@@ -1,5 +1,6 @@
 {
   "accountId": "ID аккаунта",
+  "accountIdDescription": "Уникальный идентификатор, созданный при регистрации. Его нельзя изменить.",
   "accountTitle": "Аккаунт",
   "appearanceTitle": "Внешний вид",
   "autoLockTitle": "Автоблокировка",
@@ -52,6 +53,8 @@
   },
   "minutes": "минут",
   "displayName": "Отображаемое имя",
+  "displayNameDescription": "Введите ваше полное имя или отображаемое имя, которое вам удобно.",
+  "displayNameHint": "Используйте не более 64 символов.",
   "avatarUrl": "URL аватара",
   "save": "Сохранить",
   "deleteAccountTitle": "Удалить аккаунт",
@@ -78,5 +81,19 @@
   "notifyEmailDescription": "При публикации объявления также отправлять письмо на твою почту.",
   "notificationsLoading": "Загрузка",
   "avatarTitle": "Аватар",
-  "emailTitle": "Эл. почта"
+  "avatarDescription": "Это ваш аватар. Введите ссылку на изображение, чтобы изменить его.",
+  "avatarHint": "Аватар необязателен, но настоятельно рекомендуется.",
+  "emailTitle": "Эл. почта",
+  "emailDescription": "Используется для входа и кодов подтверждения. Его нельзя изменить.",
+  "changeLoginPasswordTitle": "Изменить пароль для входа",
+  "changeLoginPasswordDescription": "Измените пароль, который вы используете для входа в Sealero.",
+  "changeLoginPasswordEdit": "Изменить",
+  "changeLoginPasswordCurrentLabel": "Текущий пароль для входа",
+  "changeLoginPasswordNewLabel": "Новый пароль для входа",
+  "changeLoginPasswordConfirmLabel": "Подтвердите новый пароль для входа",
+  "changeLoginPasswordTooShort": "Новый пароль для входа должен содержать не менее 8 символов",
+  "changeLoginPasswordMismatch": "Новые пароли для входа не совпадают",
+  "changeLoginPasswordWrongCurrent": "Текущий пароль для входа неверен",
+  "changeLoginPasswordFailed": "Не удалось изменить пароль для входа, попробуйте позже",
+  "changeLoginPasswordSuccess": "Пароль для входа изменён"
 }
