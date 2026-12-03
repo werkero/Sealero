@@ -117,7 +117,7 @@ function AdminSettingsSidebarNav({ view, onSelect, onBack }: {
               <SidebarMenuItem key={item.id}>
                 <SidebarMenuButton isActive={view === item.id} tooltip={item.label} onClick={() => onSelect(item.id)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <Icon />
-                  <span>{item.label}</span>
+                  <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             )
@@ -156,7 +156,7 @@ function AdminSecuritySidebarNav({ view, onSelect, onBack }: {
               <SidebarMenuItem key={item.id}>
                 <SidebarMenuButton isActive={view === item.id} tooltip={item.label} onClick={() => onSelect(item.id)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <Icon />
-                  <span>{item.label}</span>
+                  <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             )
@@ -785,7 +785,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       <>
         {overviewError ? <Alert variant="destructive"><AlertDescription>{overviewError}</AlertDescription></Alert> : null}
 
-        <section className="grid grid-cols-3 gap-4 max-[760px]:grid-cols-1" aria-label={t('overview.metricsLabel')}>
+        <section className="grid grid-cols-3 gap-4 max-[1100px]:grid-cols-1" aria-label={t('overview.metricsLabel')}>
           {metrics.map(({ key, label, detail, value, chart, sparkline, sparkColor, delta }) => (
             <Card className="h-[148px] gap-0 p-5" key={key}>
               <div className="flex items-center gap-4">
@@ -1471,7 +1471,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
                     <SidebarMenuItem key={item}>
                       <SidebarMenuButton isActive={section === item} tooltip={t(`navigation.${item}`)} onClick={() => { setSection(item); if (item === 'settings') setSettingsView('general'); if (item === 'security') setSecurityView('overview') }} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                         {item === 'overview' ? <LayoutGrid /> : item === 'users' ? <UsersIcon /> : item === 'roles' ? <Shield /> : item === 'settings' ? <Settings /> : item === 'security' ? <ShieldAlert /> : item === 'health' ? <HeartPulse /> : item === 'errors' ? <Bug /> : item === 'announcements' ? <Megaphone /> : <ScrollText />}
-                        <span>{t(`navigation.${item}`)}</span>
+                        <span className="group-data-[collapsible=icon]:hidden">{t(`navigation.${item}`)}</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   ))}

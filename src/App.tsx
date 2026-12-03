@@ -111,8 +111,8 @@ export function BackendShell({ user, nav, bottom, menu, title, topbarAction, top
                 <DropdownMenuTrigger asChild>
                   <SidebarMenuButton size="lg" tooltip={user.email} className="min-w-0 flex-1">
                     <UserAvatar displayName={user.display_name} avatarUrl={user.avatar_url} email={user.email} className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-xs font-medium text-sidebar-primary-foreground" />
-                    <span className="min-w-0 flex-1 truncate text-left">{user.display_name ?? user.email}</span>
-                    <ChevronUp className="ml-auto size-4" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate text-left group-data-[collapsible=icon]:hidden">{user.display_name ?? user.email}</span>
+                    <ChevronUp className="ml-auto size-4 group-data-[collapsible=icon]:hidden" aria-hidden="true" />
                   </SidebarMenuButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="top" align="end" className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg bg-sidebar/80 backdrop-blur-[18px] backdrop-saturate-[1.35]">
@@ -264,7 +264,7 @@ function SettingsSidebarNav({ user, onNavigate, onSearchOpen, activeItem }: {
           <SidebarMenuItem>
             <SidebarMenuButton tooltip={t('vault:searchLabel')} onClick={onSearchOpen} className="h-10 border border-border [&>svg]:size-[18px]">
               <Search />
-              <span className="min-w-0 flex-1 truncate">{t('vault:searchMenuLabel')}</span>
+              <span className="min-w-0 flex-1 truncate group-data-[collapsible=icon]:hidden">{t('vault:searchMenuLabel')}</span>
               <kbd className="ml-auto shrink-0 rounded border border-border bg-muted px-1.5 py-0.5 font-[inherit] text-[11px] text-muted-foreground group-data-[collapsible=icon]:hidden">⌘ K</kbd>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -282,7 +282,7 @@ function SettingsSidebarNav({ user, onNavigate, onSearchOpen, activeItem }: {
               <SidebarMenuItem key={section.id}>
                 <SidebarMenuButton isActive={activeId === section.id} tooltip={section.label} onClick={() => onSectionClick(section)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <Icon />
-                  <span>{section.label}</span>
+                  <span className="group-data-[collapsible=icon]:hidden">{section.label}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             )
@@ -373,7 +373,7 @@ export function VaultLayout({ user, items, filter, activeNav = filter === 'favor
               <SidebarMenuItem>
                 <SidebarMenuButton tooltip={t('vault:searchLabel')} onClick={() => setSearchOpen(true)} className="h-10 border border-border [&>svg]:size-[18px]">
                   <Search />
-                  <span className="min-w-0 flex-1 truncate">{t('vault:searchMenuLabel')}</span>
+                  <span className="min-w-0 flex-1 truncate group-data-[collapsible=icon]:hidden">{t('vault:searchMenuLabel')}</span>
                   <kbd className="ml-auto shrink-0 rounded border border-border bg-muted px-1.5 py-0.5 font-[inherit] text-[11px] text-muted-foreground group-data-[collapsible=icon]:hidden">⌘ K</kbd>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -382,13 +382,13 @@ export function VaultLayout({ user, items, filter, activeNav = filter === 'favor
               <SidebarMenuItem>
                 <SidebarMenuButton isActive={activeNav === 'vault'} tooltip={t('vault:allItems')} onClick={() => { onFilterChange('all'); onNavigate(`/users/${user.id}`) }} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <LayoutGrid />
-                  <span>{t('vault:allItems')}</span>
+                  <span className="group-data-[collapsible=icon]:hidden">{t('vault:allItems')}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton isActive={activeNav === 'favorites'} tooltip={t('vault:favorites')} onClick={() => { onFilterChange('favorites'); onNavigate(`/users/${user.id}`) }} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <Star />
-                  <span>{t('vault:favorites')}</span>
+                  <span className="group-data-[collapsible=icon]:hidden">{t('vault:favorites')}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
@@ -396,19 +396,19 @@ export function VaultLayout({ user, items, filter, activeNav = filter === 'favor
               <SidebarMenuItem>
                 <SidebarMenuButton isActive={activeNav === 'generator'} tooltip={t('vault:generator.title')} onClick={() => onNavigate(`/users/${user.id}/generator`)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <Sparkles />
-                  <span>{t('vault:generator.title')}</span>
+                  <span className="group-data-[collapsible=icon]:hidden">{t('vault:generator.title')}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton isActive={activeNav === 'health'} tooltip={t('vault:health.title')} onClick={() => onNavigate(`/users/${user.id}/health`)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <ShieldCheck />
-                  <span>{t('vault:health.title')}</span>
+                  <span className="group-data-[collapsible=icon]:hidden">{t('vault:health.title')}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton isActive={activeNav === 'confirmations'} tooltip={t('vault:mcpConfirmations.title')} onClick={() => onNavigate(`/users/${user.id}/confirmations`)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <Check />
-                  <span>{t('vault:mcpConfirmations.title')}</span>
+                  <span className="group-data-[collapsible=icon]:hidden">{t('vault:mcpConfirmations.title')}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
