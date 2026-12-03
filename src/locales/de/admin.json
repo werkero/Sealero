@@ -86,17 +86,6 @@
     "smtpFrom": "Optionale E-Mail-Adresse · 1–255 Zeichen.",
     "semver": "Optionale semantische Version · X.Y.Z."
   },
-  "dump": {
-    "eyebrow": "Datenbank",
-    "title": "Verschlüsselter Datenbank-Dump",
-    "passwordLabel": "Gib das Konto-Login-Passwort erneut ein",
-    "download": "Verschlüsselten Dump herunterladen",
-    "loginPasswordNote": "Das Anmeldepasswort wird nur zur Bestätigung dieses Downloads gesendet und nie gespeichert. Das Master-Passwort wird hier nicht akzeptiert.",
-    "downloading": "Download wird vorbereitet…",
-    "downloaded": "Verschlüsselter Dump heruntergeladen: {{filename}}",
-    "failed": "Download fehlgeschlagen.",
-    "wrongPassword": "Das Anmeldepasswort ist falsch."
-  },
   "audit": {
     "title": "Prüfprotokoll",
     "actorFilter": "Akteur-Nutzer-ID",
@@ -288,16 +277,34 @@
       "settings": "Systemeinstellungen",
       "audit": "Audit-Protokoll",
       "roles": "Rollenverwaltung",
-      "dump": "Datenbanksicherung"
+      "announcements": "Ankündigungsverwaltung",
+      "security": "Sicherheitscenter",
+      "health": "Systemzustand",
+      "errors": "Fehlerprotokolle"
     },
     "descriptions": {
       "overviewRead": "Konsolenübersicht und Benutzertrend ansehen",
       "usersRead": "Benutzerliste und Details ansehen",
-      "usersManage": "Benutzer deaktivieren, aktivieren und löschen; Admins ernennen und entfernen; Geräte widerrufen",
+      "usersDisable": "Benutzer deaktivieren und aktivieren",
+      "usersDelete": "Benutzerkonten löschen",
+      "usersRevokeDevices": "Benutzergeräte widerrufen (alle und einzelne)",
+      "settingsRead": "Systemeinstellungen ansehen",
       "settingsManage": "Systemeinstellungen ansehen und ändern",
       "auditRead": "Audit-Protokoll ansehen",
-      "rolesManage": "Rollen erstellen, ändern und löschen; Rollenberechtigungen ändern; Rollenbenutzer zuweisen und entfernen",
-      "dumpRead": "Verschlüsselte Datenbanksicherung herunterladen"
+      "rolesRead": "Rollen und Berechtigungskatalog ansehen",
+      "rolesCreate": "Rollen erstellen",
+      "rolesEdit": "Rollen bearbeiten (umbenennen und Berechtigungen)",
+      "rolesDelete": "Rollen löschen",
+      "rolesAssign": "Rollenbenutzer zuweisen und entfernen; Admins ernennen und entfernen",
+      "announcementsRead": "Ankündigungsliste und Details ansehen",
+      "announcementsCreate": "Ankündigungen erstellen",
+      "announcementsEdit": "Ankündigungen bearbeiten",
+      "announcementsPublish": "Ankündigungen veröffentlichen, zurückziehen und archivieren",
+      "announcementsDelete": "Ankündigungen löschen",
+      "securityRead": "Sicherheitscenter ansehen",
+      "healthRead": "Systemzustand und Aufgaben ansehen",
+      "errorsRead": "Fehlerprotokolle ansehen",
+      "errorsResolve": "Fehlerprotokolle bearbeiten und erneut öffnen"
     }
   },
   "pagination": {

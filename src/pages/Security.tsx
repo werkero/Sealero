@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Bell, Search, ShieldAlert, SlidersHorizontal, Smartphone, Trash2, XCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -28,14 +28,17 @@ import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popove
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import type {
-  AdminSecurityAlertsResponse,
   AdminSecurityDeviceRow,
-  AdminSecurityDevicesResponse,
   AdminSecurityLoginRow,
-  AdminSecurityLoginsResponse,
-  AdminSecurityOverviewResponse,
-  AdminSecurityTrendResponse,
 } from '../features/admin/contract'
+import {
+  useRevokeDevice,
+  useSecurityAlerts,
+  useSecurityDevices,
+  useSecurityLogins,
+  useSecurityOverview,
+  useSecurityTrend,
+} from '../features/admin/queries'
 import { SecurityTrendChart } from '../features/admin/overview-charts'
 import { TablePagination } from '../features/admin/table-pagination'
 
@@ -71,225 +74,124 @@ const DEFAULT_LOGIN_FILTERS: LoginFilters = { search: '', result: 'all', from: '
 export function Security({ adminClient, view }: { adminClient: AdminClient; view: SecurityTab }) {
   const { t } = useTranslation('admin')
 
-  const [overview, setOverview] = useState<AdminSecurityOverviewResponse | null>(null)
-  const [overviewError, setOverviewError] = useState('')
-  const [overviewLoading, setOverviewLoading] = useState(true)
-
-  const [trend, setTrend] = useState<AdminSecurityTrendResponse | null>(null)
-  const [trendError, setTrendError] = useState('')
-  const [trendLoading, setTrendLoading] = useState(true)
   const [trendDays, setTrendDays] = useState(14)
-
-  const [alertsPage, setAlertsPage] = useState<AdminSecurityAlertsResponse | null>(null)
-  const [alertsError, setAlertsError] = useState('')
-  const [alertsLoading, setAlertsLoading] = useState(true)
   const [alertsCursorStack, setAlertsCursorStack] = useState<(string | null)[]>([null])
 
   const [loginDraft, setLoginDraft] = useState<LoginFilters>(DEFAULT_LOGIN_FILTERS)
   const [loginFilters, setLoginFilters] = useState<LoginFilters>(DEFAULT_LOGIN_FILTERS)
   const [loginMoreFiltersOpen, setLoginMoreFiltersOpen] = useState(false)
-  const [loginsPage, setLoginsPage] = useState<AdminSecurityLoginsResponse | null>(null)
-  const [loginsError, setLoginsError] = useState('')
-  const [loginsLoading, setLoginsLoading] = useState(true)
   const [loginsCursorStack, setLoginsCursorStack] = useState<(string | null)[]>([null])
 
   const [deviceSearchDraft, setDeviceSearchDraft] = useState('')
   const [deviceSearch, setDeviceSearch] = useState('')
-  const [devicesPage, setDevicesPage] = useState<AdminSecurityDevicesResponse | null>(null)
-  const [devicesError, setDevicesError] = useState('')
-  const [devicesLoading, setDevicesLoading] = useState(true)
   const [devicesCursorStack, setDevicesCursorStack] = useState<(string | null)[]>([null])
   const [revokingDevice, setRevokingDevice] = useState<AdminSecurityDeviceRow | null>(null)
-  const [revokeBusy, setRevokeBusy] = useState(false)
   const [deviceActionMessage, setDeviceActionMessage] = useState('')
 
-  const loadOverview = useCallback(async (signal?: AbortSignal) => {
-    setOverviewLoading(true)
-    setOverviewError('')
-    try {
-      setOverview(await adminClient.getSecurityOverview(signal))
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return
-      setOverviewError(loadErrorText(error, t))
-    } finally {
-      setOverviewLoading(false)
-    }
-  }, [adminClient, t])
+  // All five queries fire on mount (in parallel, cached) so switching tabs
+  // renders instantly after the first load; each list query is memoised so
+  // its query key is stable across renders.
+  const { data: overview, isLoading: overviewLoading, error: overviewQueryError } = useSecurityOverview(adminClient)
+  const overviewError = overviewQueryError === null ? '' : loadErrorText(overviewQueryError, t)
 
-  const loadTrend = useCallback(async (days: number, signal?: AbortSignal) => {
-    setTrendLoading(true)
-    setTrendError('')
-    try {
-      setTrend(await adminClient.getSecurityTrend(days, signal))
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return
-      setTrendError(loadErrorText(error, t))
-    } finally {
-      setTrendLoading(false)
-    }
-  }, [adminClient, t])
+  const { data: trend, isLoading: trendLoading, error: trendQueryError } = useSecurityTrend(adminClient, trendDays)
+  const trendError = trendQueryError === null ? '' : loadErrorText(trendQueryError, t)
 
-  const loadAlerts = useCallback(async (cursor: string | null, signal?: AbortSignal) => {
-    setAlertsLoading(true)
-    setAlertsError('')
-    try {
-      setAlertsPage(await adminClient.listSecurityAlerts({ cursor, limit: 100 }, signal))
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return
-      setAlertsError(loadErrorText(error, t))
-    } finally {
-      setAlertsLoading(false)
-    }
-  }, [adminClient, t])
+  const alertsQuery = useMemo(() => ({ cursor: alertsCursorStack[alertsCursorStack.length - 1] ?? null, limit: 100 }), [alertsCursorStack])
+  const { data: alertsPage, isLoading: alertsLoading, error: alertsQueryError } = useSecurityAlerts(adminClient, alertsQuery)
+  const alertsError = alertsQueryError === null ? '' : loadErrorText(alertsQueryError, t)
 
-  const loadLogins = useCallback(async (cursor: string | null, filters: LoginFilters, signal?: AbortSignal) => {
-    setLoginsLoading(true)
-    setLoginsError('')
-    try {
-      const query: AdminSecurityLoginListQuery = {
-        search: filters.search.trim() || undefined,
-        result: filters.result,
-        from: filters.from || undefined,
-        to: filters.to || undefined,
-        cursor,
-        limit: 100,
-      }
-      setLoginsPage(await adminClient.listSecurityLogins(query, signal))
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return
-      setLoginsError(loadErrorText(error, t))
-    } finally {
-      setLoginsLoading(false)
-    }
-  }, [adminClient, t])
+  const loginsQuery = useMemo<AdminSecurityLoginListQuery>(() => ({
+    search: loginFilters.search.trim() || undefined,
+    result: loginFilters.result,
+    from: loginFilters.from || undefined,
+    to: loginFilters.to || undefined,
+    cursor: loginsCursorStack[loginsCursorStack.length - 1] ?? null,
+    limit: 100,
+  }), [loginFilters, loginsCursorStack])
+  const { data: loginsPage, isLoading: loginsLoading, error: loginsQueryError } = useSecurityLogins(adminClient, loginsQuery)
+  const loginsError = loginsQueryError === null ? '' : loadErrorText(loginsQueryError, t)
 
-  const loadDevices = useCallback(async (cursor: string | null, search: string, signal?: AbortSignal) => {
-    setDevicesLoading(true)
-    setDevicesError('')
-    try {
-      const query: AdminSecurityDeviceListQuery = {
-        search: search.trim() || undefined,
-        cursor,
-        limit: 100,
-      }
-      setDevicesPage(await adminClient.listSecurityDevices(query, signal))
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return
-      setDevicesError(loadErrorText(error, t))
-    } finally {
-      setDevicesLoading(false)
-    }
-  }, [adminClient, t])
+  const devicesQuery = useMemo<AdminSecurityDeviceListQuery>(() => ({
+    search: deviceSearch.trim() || undefined,
+    cursor: devicesCursorStack[devicesCursorStack.length - 1] ?? null,
+    limit: 100,
+  }), [deviceSearch, devicesCursorStack])
+  const { data: devicesPage, isLoading: devicesLoading, error: devicesQueryError } = useSecurityDevices(adminClient, devicesQuery)
+  const devicesError = devicesQueryError === null ? '' : loadErrorText(devicesQueryError, t)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    let active = true
-    void (async () => {
-      await loadOverview(controller.signal)
-      if (!active) return
-      await loadAlerts(null, controller.signal)
-      if (!active) return
-      await loadLogins(null, DEFAULT_LOGIN_FILTERS, controller.signal)
-      if (!active) return
-      await loadDevices(null, '', controller.signal)
-    })()
-    return () => { active = false; controller.abort() }
-  }, [loadOverview, loadAlerts, loadLogins, loadDevices])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void loadTrend(trendDays, controller.signal)
-    return () => { controller.abort() }
-  }, [loadTrend, trendDays])
+  const revokeMutation = useRevokeDevice(adminClient)
+  const revokeBusy = revokeMutation.isPending
 
   const applyLoginFilters = useCallback(() => {
     setLoginFilters(loginDraft)
     setLoginsCursorStack([null])
     setLoginMoreFiltersOpen(false)
-    void loadLogins(null, loginDraft)
-  }, [loginDraft, loadLogins])
+  }, [loginDraft])
 
   const clearLoginFilters = useCallback(() => {
     setLoginDraft(DEFAULT_LOGIN_FILTERS)
     setLoginFilters(DEFAULT_LOGIN_FILTERS)
     setLoginsCursorStack([null])
     setLoginMoreFiltersOpen(false)
-    void loadLogins(null, DEFAULT_LOGIN_FILTERS)
-  }, [loadLogins])
+  }, [])
 
   const applyDeviceSearch = useCallback(() => {
     setDeviceSearch(deviceSearchDraft)
     setDevicesCursorStack([null])
-    void loadDevices(null, deviceSearchDraft)
-  }, [deviceSearchDraft, loadDevices])
+  }, [deviceSearchDraft])
 
   const clearDeviceSearch = useCallback(() => {
     setDeviceSearchDraft('')
     setDeviceSearch('')
     setDevicesCursorStack([null])
-    void loadDevices(null, '')
-  }, [loadDevices])
+  }, [])
 
   const alertsNextPage = useCallback(() => {
     if (!alertsPage?.has_more || !alertsPage.next_cursor) return
-    const nextStack = [...alertsCursorStack, alertsPage.next_cursor]
-    setAlertsCursorStack(nextStack)
-    void loadAlerts(alertsPage.next_cursor)
-  }, [alertsCursorStack, alertsPage, loadAlerts])
+    setAlertsCursorStack((stack) => [...stack, alertsPage.next_cursor as string])
+  }, [alertsPage])
 
   const alertsPreviousPage = useCallback(() => {
     if (alertsCursorStack.length < 2) return
-    const nextStack = alertsCursorStack.slice(0, -1)
-    setAlertsCursorStack(nextStack)
-    void loadAlerts(nextStack[nextStack.length - 1] ?? null)
-  }, [alertsCursorStack, loadAlerts])
+    setAlertsCursorStack((stack) => stack.slice(0, -1))
+  }, [alertsCursorStack.length])
 
   const loginsNextPage = useCallback(() => {
     if (!loginsPage?.has_more || !loginsPage.next_cursor) return
-    const nextStack = [...loginsCursorStack, loginsPage.next_cursor]
-    setLoginsCursorStack(nextStack)
-    void loadLogins(loginsPage.next_cursor, loginFilters)
-  }, [loginsCursorStack, loginsPage, loginFilters, loadLogins])
+    setLoginsCursorStack((stack) => [...stack, loginsPage.next_cursor as string])
+  }, [loginsPage])
 
   const loginsPreviousPage = useCallback(() => {
     if (loginsCursorStack.length < 2) return
-    const nextStack = loginsCursorStack.slice(0, -1)
-    setLoginsCursorStack(nextStack)
-    void loadLogins(nextStack[nextStack.length - 1] ?? null, loginFilters)
-  }, [loginsCursorStack, loginFilters, loadLogins])
+    setLoginsCursorStack((stack) => stack.slice(0, -1))
+  }, [loginsCursorStack.length])
 
   const devicesNextPage = useCallback(() => {
     if (!devicesPage?.has_more || !devicesPage.next_cursor) return
-    const nextStack = [...devicesCursorStack, devicesPage.next_cursor]
-    setDevicesCursorStack(nextStack)
-    void loadDevices(devicesPage.next_cursor, deviceSearch)
-  }, [devicesCursorStack, devicesPage, deviceSearch, loadDevices])
+    setDevicesCursorStack((stack) => [...stack, devicesPage.next_cursor as string])
+  }, [devicesPage])
 
   const devicesPreviousPage = useCallback(() => {
     if (devicesCursorStack.length < 2) return
-    const nextStack = devicesCursorStack.slice(0, -1)
-    setDevicesCursorStack(nextStack)
-    void loadDevices(nextStack[nextStack.length - 1] ?? null, deviceSearch)
-  }, [devicesCursorStack, deviceSearch, loadDevices])
+    setDevicesCursorStack((stack) => stack.slice(0, -1))
+  }, [devicesCursorStack.length])
 
   const confirmRevokeDevice = useCallback(async () => {
-    if (revokingDevice === null || revokeBusy) return
-    setRevokeBusy(true)
+    if (revokingDevice === null || revokeMutation.isPending) return
     setDeviceActionMessage('')
     try {
-      await adminClient.revokeDevice(revokingDevice.id)
+      await revokeMutation.mutateAsync(revokingDevice.id)
       setRevokingDevice(null)
       setDeviceActionMessage(t('security.devicesRevoked'))
       setDevicesCursorStack([null])
-      await loadDevices(null, deviceSearch)
-      await loadOverview()
+      // The mutation hook invalidates the users + security caches, so the
+      // devices list and the overview refetch automatically.
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') return
       setDeviceActionMessage(loadErrorText(error, t))
-    } finally {
-      setRevokeBusy(false)
     }
-  }, [revokingDevice, revokeBusy, adminClient, deviceSearch, loadDevices, loadOverview, t])
+  }, [revokingDevice, revokeMutation, t])
 
   const loginMoreFiltersCount = [loginDraft.from, loginDraft.to].filter((value) => value !== '').length
 
@@ -331,8 +233,8 @@ export function Security({ adminClient, view }: { adminClient: AdminClient; view
             </CardHeader>
             <CardContent>
               {trendError ? <Alert variant="destructive"><AlertDescription>{trendError}</AlertDescription></Alert>
-                : trendLoading && trend === null ? <p className="text-xs text-muted-foreground">{t('loading')}</p>
-                : trend === null ? null
+                : trendLoading && trend === undefined ? <p className="text-xs text-muted-foreground">{t('loading')}</p>
+                : trend === undefined ? null
                 : <SecurityTrendChart days={trend.days} failedLoginsLabel={t('security.trendFailedLogins')} reuseAlertsLabel={t('security.trendReuseAlerts')} />}
             </CardContent>
           </Card>
@@ -351,7 +253,7 @@ export function Security({ adminClient, view }: { adminClient: AdminClient; view
                   <span className="text-xs font-medium leading-snug text-muted-foreground">{label}</span>
                   <Icon className={`size-5 shrink-0 ${iconClass}`} aria-hidden="true" />
                 </div>
-                <strong className="mt-4 text-3xl font-semibold tabular-nums tracking-tight text-foreground">{overviewLoading && overview === null ? '—' : value}</strong>
+                <strong className="mt-4 text-3xl font-semibold tabular-nums tracking-tight text-foreground">{overviewLoading && overview === undefined ? '—' : value}</strong>
               </Card>
             ))}
           </div>
@@ -370,9 +272,9 @@ export function Security({ adminClient, view }: { adminClient: AdminClient; view
                     <TableHead scope="col" className="text-center">{t('security.alertsType')}</TableHead>
                   </TableRow></TableHeader>
                   <TableBody>
-                    {alertsLoading && alertsPage === null ? (
+                    {alertsLoading && alertsPage === undefined ? (
                       <TableRow><TableCell colSpan={4} className="h-[110px] whitespace-normal break-anywhere px-[11px] py-3 text-center text-[12px] text-muted-foreground">{t('loading')}</TableCell></TableRow>
-                    ) : alertsPage !== null && alertsPage.items.length > 0 ? alertsPage.items.map((row) => (
+                    ) : alertsPage !== undefined && alertsPage.items.length > 0 ? alertsPage.items.map((row) => (
                       <TableRow key={row.id}>
                         <TableCell className="whitespace-nowrap px-2 py-3 text-center text-xs text-muted-foreground">{formatDateTime(row.reuse_alerted_at)}</TableCell>
                         <TableCell className="whitespace-nowrap px-2 py-3 text-center"><span className="text-xs font-medium">{row.user_display_name?.trim() || row.user_email}</span></TableCell>
@@ -388,7 +290,7 @@ export function Security({ adminClient, view }: { adminClient: AdminClient; view
             </CardContent>
           </Card>
           <TablePagination
-            totalText={alertsPage === null ? null : t('security.alertsTotal', { count: alertsPage.total_count })}
+            totalText={alertsPage === undefined ? null : t('security.alertsTotal', { count: alertsPage.total_count })}
             page={alertsCursorStack.length}
             hasMore={alertsPage?.has_more ?? false}
             hasPrevious={alertsCursorStack.length >= 2}
@@ -443,9 +345,9 @@ export function Security({ adminClient, view }: { adminClient: AdminClient; view
                     <TableHead scope="col" className="text-center">{t('security.loginsFailureCode')}</TableHead>
                   </TableRow></TableHeader>
                   <TableBody>
-                    {loginsLoading && loginsPage === null ? (
+                    {loginsLoading && loginsPage === undefined ? (
                       <TableRow><TableCell colSpan={6} className="h-[110px] whitespace-normal break-anywhere px-[11px] py-3 text-center text-[12px] text-muted-foreground">{t('loading')}</TableCell></TableRow>
-                    ) : loginsPage !== null && loginsPage.items.length > 0 ? loginsPage.items.map(renderLoginRow) : (
+                    ) : loginsPage !== undefined && loginsPage.items.length > 0 ? loginsPage.items.map(renderLoginRow) : (
                       <TableRow><TableCell colSpan={6} className="h-[110px] whitespace-normal break-anywhere px-[11px] py-3 text-center text-[12px] text-muted-foreground">{t('security.loginsNoRows')}</TableCell></TableRow>
                     )}
                   </TableBody>
@@ -454,7 +356,7 @@ export function Security({ adminClient, view }: { adminClient: AdminClient; view
             </CardContent>
           </Card>
           <TablePagination
-            totalText={loginsPage === null ? null : t('security.loginsTotal', { count: loginsPage.total_count })}
+            totalText={loginsPage === undefined ? null : t('security.loginsTotal', { count: loginsPage.total_count })}
             page={loginsCursorStack.length}
             hasMore={loginsPage?.has_more ?? false}
             hasPrevious={loginsCursorStack.length >= 2}
@@ -490,9 +392,9 @@ export function Security({ adminClient, view }: { adminClient: AdminClient; view
                     <TableHead scope="col" className="text-center">{t('security.devicesAction')}</TableHead>
                   </TableRow></TableHeader>
                   <TableBody>
-                    {devicesLoading && devicesPage === null ? (
+                    {devicesLoading && devicesPage === undefined ? (
                       <TableRow><TableCell colSpan={6} className="h-[110px] whitespace-normal break-anywhere px-[11px] py-3 text-center text-[12px] text-muted-foreground">{t('loading')}</TableCell></TableRow>
-                    ) : devicesPage !== null && devicesPage.items.length > 0 ? devicesPage.items.map((row) => (
+                    ) : devicesPage !== undefined && devicesPage.items.length > 0 ? devicesPage.items.map((row) => (
                       <TableRow key={row.id}>
                         <TableCell className="whitespace-nowrap px-2 py-3 text-center"><span className="text-xs font-medium">{row.device_name}</span></TableCell>
                         <TableCell className="whitespace-nowrap px-2 py-3 text-center text-xs text-muted-foreground">{row.user_email}</TableCell>
@@ -512,7 +414,7 @@ export function Security({ adminClient, view }: { adminClient: AdminClient; view
             </CardContent>
           </Card>
           <TablePagination
-            totalText={devicesPage === null ? null : t('security.devicesTotal', { count: devicesPage.total_count })}
+            totalText={devicesPage === undefined ? null : t('security.devicesTotal', { count: devicesPage.total_count })}
             page={devicesCursorStack.length}
             hasMore={devicesPage?.has_more ?? false}
             hasPrevious={devicesCursorStack.length >= 2}

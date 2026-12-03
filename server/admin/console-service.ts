@@ -1,10 +1,7 @@
 import { isIP } from 'node:net';
 import { ApiError } from '../app.js';
 import type { AppConfig } from '../config.js';
-import type { AuthService } from '../auth/auth-service.js';
-import { AuthServiceError } from '../auth/auth-service.js';
-import { verifyLoginPassword } from '../auth/password.js';
-import type { AuthStore, AuthTransaction, LoginRequestMetadata } from '../auth/types.js';
+import type { AuthStore, AuthTransaction } from '../auth/types.js';
 import type {
   AdminHealthSettings,
   AdminAuditQuery,
@@ -18,13 +15,6 @@ import type {
   AdminSettingsResponse,
 } from './types.js';
 import { ADMIN_SETTING_KEYS } from './types.js';
-import {
-  buildDbDumpDocument,
-  canonicalJson,
-  dbDumpFilename,
-  encryptDbDump,
-  type EncryptedDbDump,
-} from './db-dump.js';
 
 const DEFAULT_SETTINGS: AdminSettings = {
   server_name: 'Sealero',
@@ -307,17 +297,6 @@ function requireActorRole(outcome: RoleOutcome): void {
   throw new ApiError(403, 'admin_required', 'Administrator access is required.');
 }
 
-export interface AdminDbDumpFile extends EncryptedDbDump {
-  readonly filename: string;
-}
-
-type DbDumpOutcome =
-  | 'success'
-  | 'actor_missing'
-  | 'actor_disabled'
-  | 'forbidden'
-  | 'invalid_password';
-
 export class AdminConsoleService {
   private readonly environment: AdminSettingsEnvironment;
 
@@ -325,10 +304,6 @@ export class AdminConsoleService {
     private readonly store: AdminSettingsStore,
     config: AppConfig,
     private readonly now: () => Date = () => new Date(),
-    private readonly options: {
-      readonly authService?: AuthService | undefined;
-      readonly dbDumpKey?: Buffer | undefined;
-    } = {},
   ) {
     this.environment = environmentFromConfig(config);
   }
@@ -339,69 +314,6 @@ export class AdminConsoleService {
 
   async getOverviewTrend(days: number): Promise<AdminOverviewTrend> {
     return this.store.getAdminOverviewTrend(this.now(), days);
-  }
-
-  /**
-   * Builds the encrypted database dump (System Design §5.2). The caller
-   * streams the returned header line and ciphertext back without writing a
-   * temporary file. The whole-database read and the db_dump audit log run in
-   * the same transaction as the password check, so the dump is one snapshot.
-   */
-  async createDbDump(
-    actorId: string,
-    loginPassword: string,
-    metadata: LoginRequestMetadata,
-  ): Promise<AdminDbDumpFile> {
-    const authService = this.options.authService;
-    const dbDumpKey = this.options.dbDumpKey;
-    if (authService === undefined || dbDumpKey === undefined) {
-      throw new ApiError(503, 'db_dump_unavailable', 'The encrypted database dump is not configured.');
-    }
-    const now = this.now();
-    let outcome: DbDumpOutcome;
-    let tables: Awaited<ReturnType<AuthTransaction['readDbDumpTables']>> | null = null;
-    try {
-      outcome = await authService.withVerifiedSensitivePassword(
-        actorId,
-        loginPassword,
-        metadata,
-        async (transaction, initialActor) => {
-          const actor = await transaction.findUserForUpdate(actorId);
-          if (actor === null) return 'actor_missing' as const;
-          if (actor.disabledAt !== null) return 'actor_disabled' as const;
-          const passwordStillMatches = actor.passwordHash === initialActor.passwordHash
-            ? true
-            : await verifyLoginPassword(actor.passwordHash, loginPassword);
-          if (!passwordStillMatches) return 'invalid_password' as const;
-          if (!(await transaction.findUserPermissionsForUpdate(actorId)).includes('dump:read')) return 'forbidden' as const;
-          tables = await transaction.readDbDumpTables();
-          await transaction.insertAuditLog({
-            actorUserId: actorId,
-            targetUserId: null,
-            action: 'db_dump',
-            targetType: 'database',
-            metadata: JSON.stringify({}),
-            ipAddress: metadata.ipAddress,
-            createdAt: now,
-          });
-          return 'success' as const;
-        },
-      );
-    } catch (error) {
-      if (error instanceof AuthServiceError) {
-        throw new ApiError(error.status, error.code, error.message, error.retryAfterSeconds);
-      }
-      throw error;
-    }
-    if (outcome !== 'success' || tables === null) {
-      if (outcome === 'actor_missing') throw new ApiError(401, 'unauthorized', 'A valid access token is required.');
-      if (outcome === 'actor_disabled') throw new ApiError(403, 'account_disabled', 'This account is disabled.');
-      if (outcome === 'invalid_password') throw new ApiError(401, 'invalid_credentials', 'The login password is incorrect.');
-      throw new ApiError(403, 'admin_required', 'Administrator access is required.');
-    }
-    const document = buildDbDumpDocument(tables, now);
-    const encrypted = encryptDbDump(canonicalJson(document), dbDumpKey);
-    return { filename: dbDumpFilename(now), ...encrypted };
   }
 
   async getSettings(): Promise<AdminSettingsResponse> {

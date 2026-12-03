@@ -544,6 +544,7 @@ function AppShell() {
   const loadHealthItem = useCallback((itemId: string) => vaultClient.getItem(itemId), [vaultClient])
   const exportBackup = useCallback(() => vaultClient.exportBackup(), [vaultClient])
   const exportBackupFull = useCallback((masterPassword: string, recoveryKey: string) => vaultClient.exportBackupFull(masterPassword, recoveryKey), [vaultClient])
+  const verifyMasterPassword = useCallback((masterPassword: string) => vaultClient.verifyMasterPassword(masterPassword), [vaultClient])
   const requestDeleteCode = useCallback(() => vaultClient.requestDeleteCode(), [vaultClient])
   const deleteAccount = useCallback((input: { loginPassword: string; emailCode: string; backupExportedConfirmed: boolean }) => vaultClient.deleteAccount(input), [vaultClient])
   const lastDetailIdRef = useRef<string | null>(null)
@@ -789,6 +790,7 @@ function AppShell() {
       refreshAccessToken={refreshAccessToken}
       onExportBackup={exportBackup}
       onExportBackupFull={exportBackupFull}
+      onVerifyMasterPassword={verifyMasterPassword}
       onRequestDeleteCode={requestDeleteCode}
       onDeleteAccount={deleteAccount}
       autoLockMinutes={autoLockMinutes}

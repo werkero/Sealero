@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Search, SlidersHorizontal, Smartphone, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -15,10 +15,20 @@ import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popove
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import {
   ADMIN_USER_FILTER_OPTIONS,
-  type AdminUserDetailResponse,
   type AdminUserListItem,
-  type UsersResponse,
 } from '../features/admin/contract'
+import {
+  useDeleteUser,
+  useDisableUser,
+  useEnableUser,
+  useMakeAdmin,
+  useRemoveAdmin,
+  useRevokeAllDevices,
+  useRevokeDevice,
+  useUserDetail,
+  useUserList,
+} from '../features/admin/queries'
+import type { AdminUserListQuery } from '../client/admin'
 import { InfoGrid } from '../features/admin/info-grid'
 import { UserBadges } from '../features/admin/user-badges'
 import { TablePagination } from '../features/admin/table-pagination'
@@ -65,215 +75,147 @@ interface UserFilters {
 
 const DEFAULT_FILTERS: UserFilters = { search: '', status: 'all', verified: 'all', role: 'all' }
 
-export function Users({ adminClient, currentUserId, onDetailBack }: { adminClient: AdminClient; currentUserId: string; onDetailBack: (back: (() => void) | null) => void }) {
+export function Users({ adminClient, currentUserId, onDetailBack, can }: { adminClient: AdminClient; currentUserId: string; onDetailBack: (back: (() => void) | null) => void; can: (key: string) => boolean }) {
   const { t } = useTranslation('admin')
-  const mountedRef = useRef(true)
-  useEffect(() => () => { mountedRef.current = false }, [])
 
   const [draftFilters, setDraftFilters] = useState<UserFilters>(DEFAULT_FILTERS)
   const [appliedFilters, setAppliedFilters] = useState<UserFilters>(DEFAULT_FILTERS)
-  const [list, setList] = useState<UsersResponse | null>(null)
-  const [listError, setListError] = useState('')
-  const [listLoading, setListLoading] = useState(true)
   const [cursorStack, setCursorStack] = useState<(string | null)[]>([null])
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
 
+  // The list query is memoised so the query key is stable across renders;
+  // each filter/cursor combination is cached separately, so paging back
+  // renders the cached page instantly.
+  const listQuery = useMemo<AdminUserListQuery>(() => ({
+    search: appliedFilters.search.trim() || undefined,
+    status: appliedFilters.status,
+    verified: appliedFilters.verified,
+    role: appliedFilters.role,
+    cursor: cursorStack[cursorStack.length - 1] ?? null,
+    limit: 100,
+  }), [appliedFilters, cursorStack])
+  const { data: list, isLoading: listLoading, error: listQueryError } = useUserList(adminClient, listQuery)
+  const listError = listQueryError === null ? '' : errorText(listQueryError, t)
+
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [detail, setDetail] = useState<AdminUserDetailResponse | null>(null)
-  const [detailError, setDetailError] = useState('')
-  const [detailLoading, setDetailLoading] = useState(false)
+  const { data: detail, isLoading: detailLoading, error: detailQueryError } = useUserDetail(adminClient, selectedId)
+  const detailError = detailQueryError === null ? '' : errorText(detailQueryError, t)
+
+  // The selected user may have been deleted (by this admin or another):
+  // a 404 means the detail is gone — clear the selection instead of
+  // showing an error.
+  useEffect(() => {
+    if (detailQueryError instanceof AdminApiError && detailQueryError.status === 404 && selectedId !== null) {
+      setSelectedId(null)
+    }
+  }, [detailQueryError, selectedId])
 
   const [pendingAction, setPendingAction] = useState<string | null>(null)
   const [actionMessage, setActionMessage] = useState('')
   const [confirmAction, setConfirmAction] = useState<'delete' | 'revoke_all_devices' | null>(null)
   const [confirmPassword, setConfirmPassword] = useState('')
 
-  const loadList = useCallback(async (cursor: string | null, filters: UserFilters, signal?: AbortSignal) => {
-    setListLoading(true)
-    setListError('')
-    try {
-      setList(await adminClient.listUsers({
-        search: filters.search.trim() || undefined,
-        status: filters.status,
-        verified: filters.verified,
-        role: filters.role,
-        cursor,
-        limit: 100,
-      }, signal))
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return
-      setListError(errorText(error, t))
-    } finally {
-      setListLoading(false)
-    }
-  }, [adminClient, t])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    let active = true
-    void adminClient.listUsers({ status: 'all', verified: 'all', role: 'all', cursor: null, limit: 100 }, controller.signal).then(
-      (page) => { if (active) { setList(page); setListLoading(false) } },
-      (error: unknown) => {
-        if (!active) return
-        if (!(error instanceof Error && error.name === 'AbortError')) setListError(errorText(error, t))
-        setListLoading(false)
-      },
-    )
-    return () => { active = false; controller.abort() }
-  }, [adminClient, t])
+  const disableMutation = useDisableUser(adminClient)
+  const enableMutation = useEnableUser(adminClient)
+  const makeAdminMutation = useMakeAdmin(adminClient)
+  const removeAdminMutation = useRemoveAdmin(adminClient)
+  const deleteMutation = useDeleteUser(adminClient)
+  const revokeAllMutation = useRevokeAllDevices(adminClient)
+  const revokeDeviceMutation = useRevokeDevice(adminClient)
 
   const applyFilters = useCallback(() => {
     setAppliedFilters(draftFilters)
     setCursorStack([null])
     setSelectedId(null)
-    setDetail(null)
     setMoreFiltersOpen(false)
-    void loadList(null, draftFilters)
-  }, [draftFilters, loadList])
+  }, [draftFilters])
 
   const clearFilters = useCallback(() => {
     setDraftFilters(DEFAULT_FILTERS)
     setAppliedFilters(DEFAULT_FILTERS)
     setCursorStack([null])
     setSelectedId(null)
-    setDetail(null)
     setMoreFiltersOpen(false)
-    void loadList(null, DEFAULT_FILTERS)
-  }, [loadList])
+  }, [])
 
   const nextPage = useCallback(() => {
     if (!list?.has_more || !list.next_cursor) return
-    const nextStack = [...cursorStack, list.next_cursor]
-    setCursorStack(nextStack)
-    void loadList(list.next_cursor, appliedFilters)
-  }, [appliedFilters, cursorStack, list, loadList])
+    setCursorStack((stack) => [...stack, list.next_cursor as string])
+  }, [list])
 
   const previousPage = useCallback(() => {
     if (cursorStack.length < 2) return
-    const nextStack = cursorStack.slice(0, -1)
-    setCursorStack(nextStack)
-    void loadList(nextStack[nextStack.length - 1] ?? null, appliedFilters)
-  }, [appliedFilters, cursorStack, loadList])
+    setCursorStack((stack) => stack.slice(0, -1))
+  }, [cursorStack.length])
 
-  // Generation guard for selectUser: rapid clicks must not let an older
-  // detail response overwrite a newer selection.
-  const selectUserGenerationRef = useRef(0)
-  const selectUser = useCallback(async (userId: string, signal?: AbortSignal) => {
-    const generation = selectUserGenerationRef.current + 1
-    selectUserGenerationRef.current = generation
+  // React Query keys the detail by selectedId, so rapid clicks cannot let
+  // an older response overwrite a newer selection (the old generation-guard
+  // ref is no longer needed).
+  const selectUser = useCallback((userId: string) => {
     setSelectedId(userId)
-    setDetail(null)
-    setDetailError('')
     setConfirmAction(null)
     setConfirmPassword('')
     setActionMessage('')
-    setDetailLoading(true)
-    try {
-      const response = await adminClient.getUserDetail(userId, null, 10, signal)
-      if (signal?.aborted) return
-      if (selectUserGenerationRef.current !== generation) return
-      setDetail(response)
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return
-      if (selectUserGenerationRef.current !== generation) return
-      setDetailError(errorText(error, t))
-    } finally {
-      if (selectUserGenerationRef.current === generation) setDetailLoading(false)
-    }
-  }, [adminClient, t])
-
-  const refreshCurrent = useCallback(async (options?: { skipDetail?: boolean }) => {
-    void loadList(cursorStack[cursorStack.length - 1] ?? null, appliedFilters)
-    if (selectedId && !options?.skipDetail) {
-      try {
-        const response = await adminClient.getUserDetail(selectedId, null, 10)
-        if (!mountedRef.current) return
-        setDetail(response)
-      } catch (error) {
-        // The selected user may have been deleted (by this action or another
-        // admin): a 404 means the detail is gone, not that the refresh
-        // failed — clear the selection instead of overwriting the success
-        // message with an error.
-        if (error instanceof AdminApiError && error.status === 404) {
-          if (mountedRef.current) {
-            setSelectedId(null)
-            setDetail(null)
-            setDetailError('')
-          }
-          return
-        }
-        throw error
-      }
-    }
-  }, [adminClient, appliedFilters, cursorStack, loadList, selectedId])
+  }, [])
 
   const runDirectAction = useCallback(async (action: 'disable' | 'enable' | 'make_admin' | 'remove_admin', user: AdminUserListItem) => {
     setPendingAction(action)
     setActionMessage('')
     try {
-      if (action === 'disable') await adminClient.disableUser(user.id)
-      else if (action === 'enable') await adminClient.enableUser(user.id)
-      else if (action === 'make_admin') await adminClient.makeAdmin(user.id)
-      else await adminClient.removeAdmin(user.id)
-      if (!mountedRef.current) return
+      if (action === 'disable') await disableMutation.mutateAsync(user.id)
+      else if (action === 'enable') await enableMutation.mutateAsync(user.id)
+      else if (action === 'make_admin') await makeAdminMutation.mutateAsync(user.id)
+      else await removeAdminMutation.mutateAsync(user.id)
       setActionMessage(t('users.actionDone'))
-      await refreshCurrent()
+      // The mutation hooks invalidate the users/overview/roles caches, so
+      // the list and the detail refetch automatically.
     } catch (error) {
-      if (mountedRef.current) setActionMessage(actionErrorText(error, t))
+      setActionMessage(actionErrorText(error, t))
     } finally {
-      if (mountedRef.current) setPendingAction(null)
+      setPendingAction(null)
     }
-  }, [adminClient, refreshCurrent, t])
+  }, [disableMutation, enableMutation, makeAdminMutation, removeAdminMutation, t])
 
   const runPasswordAction = useCallback(async () => {
     if (!selectedId || !confirmAction || confirmPassword === '' || pendingAction) return
     setPendingAction(confirmAction)
     setActionMessage('')
     try {
-      if (confirmAction === 'delete') await adminClient.deleteUser(selectedId, confirmPassword)
-      else await adminClient.revokeAllDevices(selectedId, confirmPassword)
-      if (!mountedRef.current) return
+      if (confirmAction === 'delete') await deleteMutation.mutateAsync({ userId: selectedId, loginPassword: confirmPassword })
+      else await revokeAllMutation.mutateAsync({ userId: selectedId, loginPassword: confirmPassword })
       setActionMessage(t('users.actionDone'))
       setConfirmAction(null)
       setConfirmPassword('')
       if (confirmAction === 'delete') {
         setSelectedId(null)
-        setDetail(null)
       }
-      // After a delete the detail no longer exists: skip its reload so the
-      // success message is not overwritten by a 404.
-      await refreshCurrent(confirmAction === 'delete' ? { skipDetail: true } : undefined)
     } catch (error) {
-      if (mountedRef.current) setActionMessage(actionErrorText(error, t))
+      setActionMessage(actionErrorText(error, t))
     } finally {
-      if (mountedRef.current) setPendingAction(null)
+      setPendingAction(null)
     }
-  }, [adminClient, confirmAction, confirmPassword, pendingAction, refreshCurrent, selectedId, t])
+  }, [confirmAction, confirmPassword, deleteMutation, pendingAction, revokeAllMutation, selectedId, t])
 
   const revokeDevice = useCallback(async (deviceId: string) => {
     setPendingAction(`revoke-device-${deviceId}`)
     setActionMessage('')
     try {
-      await adminClient.revokeDevice(deviceId)
-      if (!mountedRef.current) return
+      await revokeDeviceMutation.mutateAsync(deviceId)
       setActionMessage(t('users.deviceRevoked'))
-      await refreshCurrent()
     } catch (error) {
-      if (mountedRef.current) setActionMessage(actionErrorText(error, t))
+      setActionMessage(actionErrorText(error, t))
     } finally {
-      if (mountedRef.current) setPendingAction(null)
+      setPendingAction(null)
     }
-  }, [adminClient, refreshCurrent, t])
+  }, [revokeDeviceMutation, t])
 
   const selectedUser: AdminUserListItem | null = detail?.user ?? null
-  const loginHistory = detail === null ? [] : detail.login_history.items.slice(0, 10)
-  const activeDevices = detail === null ? [] : detail.devices.filter((device) => device.revoked_at === null)
+  const loginHistory = detail === undefined ? [] : detail.login_history.items.slice(0, 10)
+  const activeDevices = detail === undefined ? [] : detail.devices.filter((device) => device.revoked_at === null)
   const isSelf = selectedUser !== null && selectedUser.id === currentUserId
 
   const backToList = useCallback(() => {
     setSelectedId(null)
-    setDetail(null)
-    setDetailError('')
     setConfirmAction(null)
     setConfirmPassword('')
     setActionMessage('')
@@ -330,7 +272,7 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
               <CardTitle id="admin-user-devices-title">{t('users.devicesTitle')}</CardTitle>
             </CardHeader>
             <CardContent>
-              {detail === null ? (
+              {detail === undefined ? (
                 <p className="text-xs leading-relaxed text-muted-foreground">{detailLoading ? t('loading') : t('users.selectUserHint')}</p>
               ) : activeDevices.length === 0 ? (
                 <p className="text-xs leading-relaxed text-muted-foreground">{t('users.devicesEmpty')}</p>
@@ -343,7 +285,9 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
                         <strong className="block truncate text-sm font-medium">{device.device_name}</strong>
                         <span className="block truncate text-xs text-muted-foreground">{device.device_type} · {formatDate(device.created_at)} · {t('users.columns.last_login_at')} {formatDate(device.last_login_at)}</span>
                       </div>
-                      <Button type="button" disabled={pendingAction !== null} onClick={() => void revokeDevice(device.id)} variant="outline" size="sm">{t('users.revokeDevice')}</Button>
+                      {can('users:revoke_devices') ? (
+                        <Button type="button" disabled={pendingAction !== null} onClick={() => void revokeDevice(device.id)} variant="outline" size="sm">{t('users.revokeDevice')}</Button>
+                      ) : null}
                     </div>
                   ))}
                 </div>
@@ -356,7 +300,7 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
               <CardTitle id="admin-user-login-title">{t('users.loginHistoryTitle')}</CardTitle>
             </CardHeader>
             <CardContent>
-              {detail === null ? (
+              {detail === undefined ? (
                 <p className="text-xs leading-relaxed text-muted-foreground">{detailLoading ? t('loading') : t('users.selectUserHint')}</p>
               ) : loginHistory.length === 0 ? (
                 <p className="text-xs leading-relaxed text-muted-foreground">{t('users.loginHistoryEmpty')}</p>
@@ -392,7 +336,7 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
             <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground">{t('users.statusLabel')}</p>
               <div className="flex flex-wrap gap-2">
-                {(['disable', 'enable'] as const).map((action) => {
+                {can('users:disable') ? (['disable', 'enable'] as const).map((action) => {
                   const disabled = selectedUser === null || pendingAction !== null ||
                     (action === 'disable' && selectedUser?.disabled_at !== null) ||
                     (action === 'enable' && selectedUser?.disabled_at === null)
@@ -401,19 +345,23 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
                       {t(`users.actions.${action}`)}
                     </Button>
                   )
-                })}
-                <Button type="button" disabled={selectedUser === null || pendingAction !== null || isSelf || selectedUser?.is_super_admin === true} onClick={() => { setConfirmAction('delete'); setConfirmPassword(''); setActionMessage('') }} variant="destructive">
-                  {t('users.actions.delete')}
-                </Button>
-                <Button type="button" disabled={selectedUser === null || pendingAction !== null} onClick={() => { setConfirmAction('revoke_all_devices'); setConfirmPassword(''); setActionMessage('') }} variant="outline">
-                  {t('users.revokeAllDevices')}
-                </Button>
+                }) : null}
+                {can('users:delete') ? (
+                  <Button type="button" disabled={selectedUser === null || pendingAction !== null || isSelf || selectedUser?.is_super_admin === true} onClick={() => { setConfirmAction('delete'); setConfirmPassword(''); setActionMessage('') }} variant="destructive">
+                    {t('users.actions.delete')}
+                  </Button>
+                ) : null}
+                {can('users:revoke_devices') ? (
+                  <Button type="button" disabled={selectedUser === null || pendingAction !== null} onClick={() => { setConfirmAction('revoke_all_devices'); setConfirmPassword(''); setActionMessage('') }} variant="outline">
+                    {t('users.revokeAllDevices')}
+                  </Button>
+                ) : null}
               </div>
             </div>
             <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground">{t('users.roleLabel')}</p>
               <div className="flex flex-wrap gap-2">
-                {(['make_admin', 'remove_admin'] as const).map((action) => {
+                {can('roles:assign') ? (['make_admin', 'remove_admin'] as const).map((action) => {
                   const disabled = selectedUser === null || pendingAction !== null ||
                     (action === 'make_admin' && selectedUser?.is_admin === true) ||
                     (action === 'remove_admin' && (selectedUser?.is_admin !== true || isSelf || selectedUser?.is_super_admin === true))
@@ -422,7 +370,7 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
                       {t(`users.actions.${action}`)}
                     </Button>
                   )
-                })}
+                }) : null}
               </div>
             </div>
             {confirmAction !== null && selectedUser !== null ? (
@@ -518,9 +466,9 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
                 </TableRow>
               </TableHeader>
             <TableBody>
-              {listLoading && list === null ? (
+              {listLoading && list === undefined ? (
                 <TableRow><TableCell colSpan={8} className="h-[92px] text-center text-xs text-muted-foreground">{t('loading')}</TableCell></TableRow>
-              ) : list !== null && list.users.length > 0 ? list.users.map((user) => (
+              ) : list !== undefined && list.users.length > 0 ? list.users.map((user) => (
                 <TableRow key={user.id} onClick={() => void selectUser(user.id)} className="cursor-pointer hover:bg-muted/50">
                   <TableCell className="px-2 py-3 text-center">
                     <UserAvatar displayName={user.display_name} avatarUrl={user.avatar_url} email={user.email} className="mx-auto flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground" />
@@ -544,7 +492,7 @@ export function Users({ adminClient, currentUserId, onDetailBack }: { adminClien
         </CardContent>
       </Card>
       <TablePagination
-        totalText={list === null ? null : t('users.totalCount', { count: list.total_count })}
+        totalText={list === undefined ? null : t('users.totalCount', { count: list.total_count })}
         page={cursorStack.length}
         hasMore={list?.has_more ?? false}
         hasPrevious={cursorStack.length >= 2}

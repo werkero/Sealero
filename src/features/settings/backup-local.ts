@@ -1,3 +1,5 @@
+import type { Passkey, RecoveryCode } from '../../client/types'
+
 export interface ImportedVaultEntry {
   sourceIndex: number
   name: string
@@ -8,10 +10,19 @@ export interface ImportedVaultEntry {
   category: string
   tags: string[]
   favorite: boolean
+  /**
+   * Present only on plaintext-backup rows; carried through to the created
+   * item on restore. CSV / Bitwarden rows never set these (the keys stay
+   * absent so existing deep-equal assertions are unaffected).
+   */
+  totpSecret?: string
+  passkey?: Passkey
+  recoveryCodes?: RecoveryCode[]
+  mnemonic?: string[]
 }
 
 export interface ParsedImportFile {
-  format: 'csv' | 'bitwarden-json'
+  format: 'csv' | 'bitwarden-json' | 'plaintext-backup'
   headers: string[]
   rows: ImportedVaultEntry[]
 }
@@ -89,6 +100,46 @@ function csvRows(source: string): string[][] {
 
 function normalizedHeader(header: string): string {
   return header.trim().toLowerCase().replaceAll('-', '_').replaceAll('_', ' ')
+}
+
+/** First-row headers of a CSV source (BOM-stripped, trimmed). */
+export function getCsvHeaders(source: string): string[] {
+  const rows = csvRows(source)
+  return rows[0].map((header, index) => (index === 0 ? header.replace(/^\uFEFF/, '') : header).trim())
+}
+
+/** Parses CSV text with an explicit column mapping (manual mapping flow). */
+export function parseCsvWithMapping(source: string, mapping: Partial<Record<ImportField, number>>): ParsedImportFile {
+  return mapCsvRows(csvRows(source), mapping)
+}
+
+const importCsvHeaders: ImportField[] = ['name', 'url', 'username', 'password', 'note', 'category', 'tags', 'favorite']
+
+function csvEscape(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value
+}
+
+/**
+ * Serializes entries as CSV with the same headers the importer recognizes,
+ * so an exported CSV round-trips through import. Extra plaintext fields
+ * (TOTP, passkey, recovery codes, mnemonic) have no CSV column and are lost.
+ */
+export function serializeImportCsv(entries: ImportedVaultEntry[]): string {
+  const lines = [importCsvHeaders.join(',')]
+  for (const entry of entries) {
+    const values: Record<ImportField, string> = {
+      name: entry.name,
+      url: entry.url,
+      username: entry.username,
+      password: entry.password,
+      note: entry.note,
+      category: entry.category,
+      tags: entry.tags.join(';'),
+      favorite: entry.favorite ? 'true' : 'false',
+    }
+    lines.push(importCsvHeaders.map((field) => csvEscape(values[field])).join(','))
+  }
+  return `${lines.join('\n')}\n`
 }
 
 export function findImportColumn(headers: string[], field: ImportField): number {
@@ -180,9 +231,78 @@ function bitwardenRows(source: string): ParsedImportFile {
   return { format: 'bitwarden-json', headers: [], rows }
 }
 
+function asString(value: unknown): string {
+  if (typeof value !== 'string') throw new Error('plaintext_backup_invalid')
+  return value
+}
+
+function asOptionalString(value: unknown): string {
+  return value === undefined ? '' : asString(value)
+}
+
+/**
+ * Parses a Sealero plaintext backup (`format: 'sealero-plaintext-backup'`,
+ * version 1) into import rows. Extra fields (TOTP, passkey, recovery codes,
+ * mnemonic) are kept on the entry so restore preserves them; `id` and
+ * `updatedAt` are intentionally dropped (the server assigns new ids).
+ */
+export function parsePlaintextBackup(source: string): ParsedImportFile {
+  const document = parseJsonWithoutDuplicateKeys(source)
+  if (!isRecord(document)) throw new Error('plaintext_backup_invalid')
+  if (document.format !== 'sealero-plaintext-backup') throw new Error('plaintext_backup_invalid')
+  if (typeof document.version === 'number' && document.version > 1) throw new Error('plaintext_backup_future_version')
+  if (document.version !== 1) throw new Error('plaintext_backup_invalid')
+  if (!Array.isArray(document.items)) throw new Error('plaintext_backup_invalid')
+  if (document.exportedAt !== undefined && typeof document.exportedAt !== 'string') throw new Error('plaintext_backup_invalid')
+  const rows: ImportedVaultEntry[] = []
+  document.items.forEach((rawItem, index) => {
+    if (!isRecord(rawItem)) throw new Error('plaintext_backup_invalid')
+    if (rawItem.tags !== undefined && (!Array.isArray(rawItem.tags) || !rawItem.tags.every((tag): tag is string => typeof tag === 'string'))) throw new Error('plaintext_backup_invalid')
+    if (rawItem.favorite !== undefined && typeof rawItem.favorite !== 'boolean') throw new Error('plaintext_backup_invalid')
+    const entry: ImportedVaultEntry = {
+      ...emptyEntry(index + 1),
+      name: asOptionalString(rawItem.name),
+      url: asOptionalString(rawItem.url),
+      username: asOptionalString(rawItem.username),
+      password: asOptionalString(rawItem.password),
+      note: asOptionalString(rawItem.note),
+      category: asOptionalString(rawItem.category),
+      tags: (rawItem.tags as string[] | undefined) ?? [],
+      favorite: (rawItem.favorite as boolean | undefined) ?? false,
+    }
+    if (rawItem.totpSecret !== undefined) entry.totpSecret = asString(rawItem.totpSecret)
+    if (rawItem.passkey !== undefined) {
+      if (!isRecord(rawItem.passkey) || typeof rawItem.passkey.credentialId !== 'string' || typeof rawItem.passkey.rpId !== 'string' || typeof rawItem.passkey.publicKey !== 'string') throw new Error('plaintext_backup_invalid')
+      entry.passkey = { credentialId: rawItem.passkey.credentialId, rpId: rawItem.passkey.rpId, publicKey: rawItem.passkey.publicKey }
+    }
+    if (rawItem.recoveryCodes !== undefined) {
+      if (!Array.isArray(rawItem.recoveryCodes) || !rawItem.recoveryCodes.every((code): code is RecoveryCode => isRecord(code) && typeof code.id === 'string' && typeof code.value === 'string')) throw new Error('plaintext_backup_invalid')
+      // Rebuild as plain objects: the strict JSON parser yields null-prototype records.
+      entry.recoveryCodes = (rawItem.recoveryCodes as RecoveryCode[]).map((code) => ({ id: code.id, value: code.value }))
+    }
+    if (rawItem.mnemonic !== undefined) {
+      if (!Array.isArray(rawItem.mnemonic) || !rawItem.mnemonic.every((word): word is string => typeof word === 'string')) throw new Error('plaintext_backup_invalid')
+      entry.mnemonic = rawItem.mnemonic as string[]
+    }
+    if (entry.name || entry.url || entry.username || entry.password || entry.note) rows.push(entry)
+  })
+  return { format: 'plaintext-backup', headers: [], rows }
+}
+
 export function parseImportText(filename: string, source: string): ParsedImportFile {
   const lowerName = filename.toLowerCase()
-  if (lowerName.endsWith('.json')) return bitwardenRows(source)
+  if (lowerName.endsWith('.json')) {
+    // A Sealero plaintext backup is JSON too; detect it before Bitwarden.
+    let isPlaintext = false
+    try {
+      const maybe = JSON.parse(source) as unknown
+      isPlaintext = isRecord(maybe) && maybe.format === 'sealero-plaintext-backup'
+    } catch {
+      isPlaintext = false
+    }
+    if (isPlaintext) return parsePlaintextBackup(source)
+    return bitwardenRows(source)
+  }
   if (!lowerName.endsWith('.csv')) throw new Error('import_unsupported_file')
   return mapCsvRows(csvRows(source))
 }

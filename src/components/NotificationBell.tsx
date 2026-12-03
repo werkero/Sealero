@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AlertTriangle, Bell, Inbox, Info, Settings, Wrench, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 import type { VaultClient } from '../client/contracts'
+import { useMarkAnnouncementRead, useReadAnnouncements, useUnreadAnnouncements, vaultKeys } from '../features/vault/queries'
 import type { UserAnnouncement } from '../client/types'
 import { Button } from './ui/button'
 import { Badge } from './ui/badge'
@@ -35,69 +37,38 @@ export function NotificationBell({ vaultClient, onOpenSettings }: {
   const { t } = useTranslation('vault')
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<BellTab>('inbox')
-  const [unread, setUnread] = useState<UserAnnouncement[]>([])
-  const [read, setRead] = useState<UserAnnouncement[] | null>(null)
-  const [loading, setLoading] = useState(false)
 
-  const loadUnread = useCallback(async (signal: AbortSignal) => {
-    setLoading(true)
-    try {
-      setUnread(await vaultClient.listUnreadAnnouncements(signal))
-    } catch (error) {
-      if (!(error instanceof Error && error.name === 'AbortError')) setUnread([])
-    } finally {
-      setLoading(false)
-    }
-  }, [vaultClient])
-
-  const loadRead = useCallback(async (signal: AbortSignal) => {
-    try {
-      setRead(await vaultClient.listReadAnnouncements(signal))
-    } catch (error) {
-      if (!(error instanceof Error && error.name === 'AbortError')) setRead([])
-    }
-  }, [vaultClient])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void loadUnread(controller.signal)
-    return () => { controller.abort() }
-  }, [loadUnread])
-
-  useEffect(() => {
-    if (!open) return
-    const controller = new AbortController()
-    void loadUnread(controller.signal)
-    return () => { controller.abort() }
-  }, [open, loadUnread])
-
-  // The read list loads lazily when the Read tab is shown and not yet
-  // loaded (including after a dismiss invalidated it).
-  useEffect(() => {
-    if (!open || tab !== 'read' || read !== null) return
-    const controller = new AbortController()
-    void loadRead(controller.signal)
-    return () => { controller.abort() }
-  }, [open, tab, read, loadRead])
+  // The unread list feeds the badge, so it loads on mount and stays cached;
+  // reopening the popover within the stale window shows the cache instantly.
+  const { data: unreadData, isLoading } = useUnreadAnnouncements(vaultClient)
+  const unread = unreadData ?? []
+  // The read list loads lazily when the Read tab is shown.
+  const { data: readData } = useReadAnnouncements(vaultClient, { enabled: open && tab === 'read' })
+  const read = readData ?? null
+  const queryClient = useQueryClient()
+  const markReadMutation = useMarkAnnouncementRead(vaultClient)
 
   const selectTab = (next: BellTab) => {
     setTab(next)
   }
 
   const dismiss = async (id: string) => {
-    setUnread((prev) => prev.filter((item) => item.id !== id))
+    // Optimistic: drop the item from the cached unread list at once.
+    const previous = queryClient.getQueryData(vaultKeys.unreadAnnouncements())
+    queryClient.setQueryData<UserAnnouncement[]>(vaultKeys.unreadAnnouncements(), (old) => (old ?? []).filter((item) => item.id !== id))
     try {
-      await vaultClient.markAnnouncementRead(id)
-      // The item now belongs to the Read tab; reload it on next visit.
-      setRead(null)
+      await markReadMutation.mutateAsync(id)
+      // The mutation invalidates the announcement lists, so the item moves
+      // to the Read tab and the unread count updates.
     } catch {
-      // Already removed from the list; a failed mark-read just means the
-      // server still counts it unread, and the next load brings it back.
+      // A failed mark-read just means the server still counts it unread;
+      // restore the cached list so the next load brings it back.
+      queryClient.setQueryData(vaultKeys.unreadAnnouncements(), previous)
     }
   }
 
   const items = tab === 'inbox' ? unread : (read ?? [])
-  const showLoading = loading && tab === 'inbox' && unread.length === 0
+  const showLoading = isLoading && tab === 'inbox' && unread.length === 0
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

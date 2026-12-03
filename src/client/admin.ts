@@ -167,7 +167,6 @@ export interface AdminClient {
   listRoleUsers(roleId: string, cursor?: string | null, limit?: number, signal?: AbortSignal): Promise<UsersResponse>
   assignRole(roleId: string, userId: string, signal?: AbortSignal): Promise<AdminRoleAssignResponse>
   removeRole(roleId: string, userId: string, signal?: AbortSignal): Promise<void>
-  downloadDbDump(loginPassword: string, signal?: AbortSignal): Promise<{ filename: string; blob: Blob }>
 }
 
 /**
@@ -178,7 +177,7 @@ export interface AdminClient {
  * memory; this client reads it through `getAccessToken` and refreshes it
  * through the HttpOnly-cookie refresh endpoint when a request answers 401.
  * The login password is sent only to the endpoints that require it
- * (db-dump, delete user, revoke all devices) and is never stored.
+ * (delete user, revoke all devices) and is never stored.
  */
 export function createAdminClient(options: AdminClientOptions = {}): AdminClient {
   const base = (options.apiBaseUrl ?? '').trim().replace(/\/+$/, '')
@@ -510,29 +509,6 @@ export function createAdminClient(options: AdminClientOptions = {}): AdminClient
 
     removeRole(roleId, userId, signal) {
       return request<void>(`/v1/admin/roles/${encodeURIComponent(roleId)}/users/${encodeURIComponent(userId)}`, { method: 'DELETE' }, signal)
-    },
-
-    async downloadDbDump(loginPassword, signal) {
-      const send = async (token: string | null) => {
-        const headers = new Headers({ 'Content-Type': 'application/json' })
-        if (token) headers.set('authorization', `Bearer ${token}`)
-        return fetcher(`${base}/v1/admin/db-dump`, {
-          method: 'POST',
-          headers,
-          credentials: 'include',
-          signal,
-          body: JSON.stringify({ login_password: loginPassword }),
-        })
-      }
-      let response = await send(options.getAccessToken?.() ?? refreshedToken)
-      if (response.status === 401) {
-        response = await send(await refreshSharedOrLocal(signal))
-      }
-      if (!response.ok) throwApiError(await readErrorBody(response), response.status)
-      const blob = await response.blob()
-      const disposition = response.headers.get('content-disposition') ?? ''
-      const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? 'sealero-db-dump.enc.json'
-      return { filename, blob }
     },
   }
 }

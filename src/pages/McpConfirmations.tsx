@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Check, TriangleExclamationPoint } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { VaultClient, VaultIdentity, VaultListItem } from '../client/contracts'
@@ -9,6 +9,7 @@ import {
 } from '../client/mcp-confirmations'
 import { VaultLayout, hostname } from '../App'
 import type { AppearancePreference } from '../features/settings/preferences'
+import { useApproveConfirmation, useDenyConfirmation, useMcpConfirmations } from '../features/vault/queries'
 import { Alert, AlertDescription } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -40,28 +41,15 @@ export function McpConfirmations({ vaultClient, user, items, isAdmin, autoLockMi
     () => createMcpConfirmationClient({ getAccessToken, refreshAccessToken }),
     [getAccessToken, refreshAccessToken],
   )
-  const [confirmations, setConfirmations] = useState<McpConfirmationItem[] | null>(null)
-  const [loadError, setLoadError] = useState(false)
   const [actionError, setActionError] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [actingId, setActingId] = useState<string | null>(null)
 
-  const load = useCallback(async (signal?: AbortSignal) => {
-    setLoadError(false)
-    try {
-      const response = await client.listConfirmations(signal)
-      setConfirmations(response.confirmations)
-    } catch {
-      if (signal?.aborted) return
-      setLoadError(true)
-    }
-  }, [client])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void load(controller.signal)
-    return () => controller.abort()
-  }, [load])
+  const { data: confirmationsResponse, isLoading, error: queryError, refetch } = useMcpConfirmations(client)
+  const confirmations = confirmationsResponse?.confirmations
+  const loadError = queryError !== null
+  const approveMutation = useApproveConfirmation(client)
+  const denyMutation = useDenyConfirmation(client)
 
   const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items])
 
@@ -71,13 +59,13 @@ export function McpConfirmations({ vaultClient, user, items, isAdmin, autoLockMi
     setNotice(null)
     try {
       if (decision === 'approve') {
-        await client.approveConfirmation(confirmation.confirmation_id)
+        await approveMutation.mutateAsync(confirmation.confirmation_id)
         setNotice(t('vault:mcpConfirmations.approvedMessage'))
       } else {
-        await client.denyConfirmation(confirmation.confirmation_id)
+        await denyMutation.mutateAsync(confirmation.confirmation_id)
         setNotice(t('vault:mcpConfirmations.deniedMessage'))
       }
-      await load()
+      // The mutation invalidates the confirmations cache, so the list refetches.
     } catch {
       setActionError(true)
     } finally {
@@ -94,12 +82,12 @@ export function McpConfirmations({ vaultClient, user, items, isAdmin, autoLockMi
       <div className="w-full space-y-4 p-8 max-[760px]:p-4">
         {notice ? <Alert><AlertDescription>{notice}</AlertDescription></Alert> : null}
         {actionError ? <Alert variant="destructive"><AlertDescription>{t('vault:mcpConfirmations.actionFailed')}</AlertDescription></Alert> : null}
-        {confirmations === null ? (
+        {isLoading || confirmations === undefined ? (
           loadError ? (
             <div className="flex flex-col items-center px-4 py-16 text-center">
               <span className="mb-3 flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden="true"><TriangleExclamationPoint size={20} aria-hidden="true" /></span>
               <h2 className="text-base font-semibold text-foreground">{t('vault:mcpConfirmations.loadFailed')}</h2>
-              <Button variant="link" className="mt-3" type="button" onClick={() => void load()}>{t('vault:mcpConfirmations.retry')}</Button>
+              <Button variant="link" className="mt-3" type="button" onClick={() => void refetch()}>{t('vault:mcpConfirmations.retry')}</Button>
             </div>
           ) : (
             <p className="py-16 text-center text-sm text-muted-foreground" role="status" aria-live="polite">{t('vault:mcpConfirmations.loading')}</p>

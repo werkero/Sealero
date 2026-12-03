@@ -1,12 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Activity, Bug, ChevronLeft, Database, Eye, HeartPulse, LayoutGrid, Mail, Megaphone, MoreVertical, Pencil, Plus, ScrollText, Search, Settings, Shield, ShieldAlert, SlidersHorizontal, Smartphone, Trash2, TrendingDown, TrendingUp, UserPlus, Users as UsersIcon } from 'lucide-react'
+import { Activity, Bug, ChevronLeft, Eye, HeartPulse, LayoutGrid, Mail, Megaphone, MoreVertical, Pencil, Plus, ScrollText, Search, Settings, Shield, ShieldAlert, SlidersHorizontal, Smartphone, Trash2, TrendingDown, TrendingUp, UserPlus, Users as UsersIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { BackendShell } from '../App'
 import { Alert, AlertDescription } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card'
+import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '../components/ui/card'
 import { Checkbox } from '../components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
@@ -22,21 +22,33 @@ import { PermissionChips } from '../features/admin/permission-chips'
 import { TablePagination } from '../features/admin/table-pagination'
 import type { AppearancePreference } from '../features/settings/preferences'
 import type { VaultIdentity } from '../client/contracts'
-import { AdminApiError, createAdminClient, type AdminClient } from '../client/admin'
+import { AdminApiError, createAdminClient, type AdminAuditListQuery, type AdminClient, type AdminUserListQuery } from '../client/admin'
+import {
+  useAssignRole,
+  useAuditList,
+  useCreateRole,
+  useDeleteRole,
+  useMyPermissions,
+  useOverview,
+  useOverviewTrend,
+  usePermissions,
+  useRemoveRole,
+  useRoleUsers,
+  useRoles,
+  useSettings,
+  useUpdateRole,
+  useUpdateSettings,
+  useUserList,
+} from '../features/admin/queries'
 import {
   ADMIN_AUDIT_ACTIONS,
   ADMIN_SETTING_FIELDS,
   sanitizeAuditMetadata,
-  type AdminAuditResponse,
   type AdminAuditRow,
-  type AdminOverviewResponse,
-  type AdminPermission,
   type AdminRole,
-  type AdminOverviewTrendResponse,
   type AdminSettingKey,
   type AdminUserListItem,
   type AdminSettings,
-  type AdminSettingsResponse,
   type AdminSettingsUpdate,
 } from '../features/admin/contract'
 import {
@@ -54,11 +66,26 @@ import {
 const permissionDescriptionKey: Record<string, string> = {
   'overview:read': 'overviewRead',
   'users:read': 'usersRead',
-  'users:manage': 'usersManage',
+  'users:disable': 'usersDisable',
+  'users:delete': 'usersDelete',
+  'users:revoke_devices': 'usersRevokeDevices',
+  'settings:read': 'settingsRead',
   'settings:manage': 'settingsManage',
   'audit:read': 'auditRead',
-  'roles:manage': 'rolesManage',
-  'dump:read': 'dumpRead',
+  'roles:read': 'rolesRead',
+  'roles:create': 'rolesCreate',
+  'roles:edit': 'rolesEdit',
+  'roles:delete': 'rolesDelete',
+  'roles:assign': 'rolesAssign',
+  'announcements:read': 'announcementsRead',
+  'announcements:create': 'announcementsCreate',
+  'announcements:edit': 'announcementsEdit',
+  'announcements:publish': 'announcementsPublish',
+  'announcements:delete': 'announcementsDelete',
+  'security:read': 'securityRead',
+  'health:read': 'healthRead',
+  'errors:read': 'errorsRead',
+  'errors:resolve': 'errorsResolve',
 }
 
 type AdminSection = 'overview' | 'users' | 'roles' | 'settings' | 'audit' | 'security' | 'health' | 'errors' | 'announcements'
@@ -70,7 +97,7 @@ const Announcements = lazy(() => import('./Announcements').then(({ Announcements
 import type { SecurityTab } from './Security'
 
 /** Sub-view inside the System Settings section. */
-type AdminSettingsView = 'general' | 'smtp' | 'dump'
+type AdminSettingsView = 'general' | 'smtp'
 
 /** The six SMTP settings live on their own submenu page. */
 const SMTP_SETTING_KEYS: ReadonlySet<AdminSettingKey> = new Set(['smtp_host', 'smtp_port', 'smtp_user', 'smtp_pass', 'smtp_from', 'smtp_secure'])
@@ -99,7 +126,6 @@ function AdminSettingsSidebarNav({ view, onSelect, onBack }: {
   const items = [
     { id: 'general' as const, icon: Settings, label: t('settings.title') },
     { id: 'smtp' as const, icon: Mail, label: 'SMTP' },
-    { id: 'dump' as const, icon: Database, label: t('dump.title') },
   ]
   return (
     <SidebarGroup>
@@ -189,7 +215,7 @@ function auditActionTone(action: string): 'secondary' | 'destructive' {
 /** Maps a failed admin request to display copy; the server code is kept so the cause stays visible. */
 function errorText(error: unknown, t: AdminTFunction): string {
   if (error instanceof AdminApiError) {
-    if (error.code === 'invalid_credentials') return t('dump.wrongPassword')
+    if (error.code === 'invalid_credentials') return t('users.wrongPassword')
     if (error.code === 'admin_action_forbidden') return t('users.actionForbidden')
     if (error.message && error.message !== error.code) return `${t('loadFailed')} ${error.message}`
     return `${t('loadFailed')} (${error.code})`
@@ -289,17 +315,12 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     [getAccessToken, refreshAccessToken, onLogout],
   )
 
-  const [myPermissions, setMyPermissions] = useState<readonly string[] | null>(null)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    let active = true
-    void adminClient.getMyPermissions(controller.signal).then(
-      (data) => { if (active) setMyPermissions(data.permissions) },
-      () => { if (active) setMyPermissions([]) },
-    )
-    return () => { active = false; controller.abort() }
-  }, [adminClient])
+  // While the permissions are loading, `can()` allows everything (as before);
+  // a failed load falls back to no permissions, hiding every section.
+  const { data: myPermissionsResponse, isError: myPermissionsIsError } = useMyPermissions(adminClient)
+  const myPermissions: readonly string[] | null = myPermissionsIsError
+    ? []
+    : (myPermissionsResponse?.permissions ?? null)
 
   const can = useCallback(
     (key: string) => myPermissions === null ? true : myPermissions.includes(key),
@@ -308,9 +329,12 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
   const visibleSections = sections.filter((item) =>
     item === 'overview' ? can('overview:read')
       : item === 'users' ? can('users:read')
-      : item === 'roles' ? can('roles:manage')
-      : item === 'settings' ? can('settings:manage')
-      : item === 'health' ? can('settings:manage')
+      : item === 'roles' ? can('roles:read')
+      : item === 'settings' ? can('settings:read')
+      : item === 'security' ? can('security:read')
+      : item === 'health' ? can('health:read')
+      : item === 'errors' ? can('errors:read')
+      : item === 'announcements' ? can('announcements:read')
       : can('audit:read'),
   )
 
@@ -320,63 +344,25 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     }
   }, [myPermissions, section, visibleSections])
 
-  const [overview, setOverview] = useState<AdminOverviewResponse | null>(null)
-  const [overviewError, setOverviewError] = useState('')
-  const [overviewLoading, setOverviewLoading] = useState(true)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    let active = true
-    void adminClient.getOverview(controller.signal).then(
-      (data) => { if (active) { setOverview(data); setOverviewLoading(false) } },
-      (error: unknown) => {
-        if (!active) return
-        if (!(error instanceof Error && error.name === 'AbortError')) setOverviewError(errorText(error, t))
-        setOverviewLoading(false)
-      },
-    )
-    return () => { active = false; controller.abort() }
-  }, [adminClient, t])
+  const { data: overviewResponse, isLoading: overviewLoading, error: overviewQueryError } = useOverview(adminClient)
+  const overview = overviewResponse ?? null
+  const overviewError = overviewQueryError === null ? '' : errorText(overviewQueryError, t)
 
   const [trendDays, setTrendDays] = useState<7 | 14 | 30>(14)
-  const [trend, setTrend] = useState<AdminOverviewTrendResponse | null>(null)
-  const [trendError, setTrendError] = useState('')
-  const [trendLoading, setTrendLoading] = useState(true)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    let active = true
-    setTrendLoading(true)
-    void adminClient.getOverviewTrend(trendDays, controller.signal).then(
-      (data) => { if (active) { setTrend(data); setTrendLoading(false) } },
-      (error: unknown) => {
-        if (!active) return
-        if (!(error instanceof Error && error.name === 'AbortError')) setTrendError(errorText(error, t))
-        setTrendLoading(false)
-      },
-    )
-    return () => { active = false; controller.abort() }
-  }, [adminClient, t, trendDays])
+  const { data: trendResponse, isLoading: trendLoading, error: trendQueryError } = useOverviewTrend(adminClient, trendDays)
+  const trend = trendResponse ?? null
+  const trendError = trendQueryError === null ? '' : errorText(trendQueryError, t)
 
   // Overview extras: role distribution (donut) + recent activity. One user
-  // list serves both (role counts + actor display names). Best-effort: a
-  // failure here leaves the two panels empty instead of breaking the page.
-  const [overviewUsers, setOverviewUsers] = useState<readonly AdminUserListItem[] | null>(null)
-  const [recentAudit, setRecentAudit] = useState<readonly AdminAuditRow[] | null>(null)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    let active = true
-    void adminClient.listUsers({ limit: 100 }, controller.signal).then(
-      (data) => { if (active) setOverviewUsers(data.users) },
-      () => { if (active) setOverviewUsers([]) },
-    )
-    void adminClient.listAudit({ limit: 5 }, controller.signal).then(
-      (data) => { if (active) setRecentAudit(data.items) },
-      () => { if (active) setRecentAudit([]) },
-    )
-    return () => { active = false; controller.abort() }
-  }, [adminClient])
+  // list serves both the donut/actor names here and the audit actor names
+  // below, so it is fetched once and shared. Best-effort: a failure here
+  // leaves the two panels empty instead of breaking the page.
+  const users100Query = useMemo<AdminUserListQuery>(() => ({ limit: 100 }), [])
+  const { data: users100Response, isError: users100IsError } = useUserList(adminClient, users100Query)
+  const overviewUsers: readonly AdminUserListItem[] | null = users100Response?.users ?? (users100IsError ? [] : null)
+  const recentAuditQuery = useMemo(() => ({ limit: 5 }), [])
+  const { data: recentAuditResponse, isError: recentAuditIsError } = useAuditList(adminClient, recentAuditQuery)
+  const recentAudit: readonly AdminAuditRow[] | null = recentAuditResponse?.items ?? (recentAuditIsError ? [] : null)
 
   const overviewUserNames = useMemo(
     () => new Map((overviewUsers ?? []).map((user) => [user.id, user.display_name?.trim() || user.email])),
@@ -391,49 +377,42 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     ]
   }, [overviewUsers, t])
 
-  const [roles, setRoles] = useState<readonly AdminRole[] | null>(null)
-  const [roleCatalog, setRoleCatalog] = useState<readonly AdminPermission[] | null>(null)
-  const [rolesLoading, setRolesLoading] = useState(true)
-  const [rolesError, setRolesError] = useState('')
   const [rolesMessage, setRolesMessage] = useState('')
   const [editingRole, setEditingRole] = useState<AdminRole | 'new' | null>(null)
   const [editorName, setEditorName] = useState('')
   const [editorDescription, setEditorDescription] = useState('')
   const [editorKeys, setEditorKeys] = useState<readonly string[]>([])
-  const [editorSaving, setEditorSaving] = useState(false)
   const [detailRole, setDetailRole] = useState<AdminRole | null>(null)
-  const [detailUsers, setDetailUsers] = useState<readonly AdminUserListItem[] | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
-  const [detailError, setDetailError] = useState('')
   const [addUserEmail, setAddUserEmail] = useState('')
   const [addUserDialogOpen, setAddUserDialogOpen] = useState(false)
   const [detailPendingUserId, setDetailPendingUserId] = useState<string | null>(null)
   const [confirmDeleteRole, setConfirmDeleteRole] = useState<AdminRole | null>(null)
 
-  const loadRoles = useCallback(async (signal?: AbortSignal) => {
-    setRolesLoading(true)
-    setRolesError('')
-    try {
-      const [rolesResponse, permissionsResponse] = await Promise.all([
-        adminClient.listRoles(signal),
-        adminClient.listPermissions(signal),
-      ])
-      setRoles(rolesResponse.roles)
-      setRoleCatalog(permissionsResponse.permissions)
-      setRolesLoading(false)
-    } catch (error: unknown) {
-      if (error instanceof Error && error.name === 'AbortError') return
-      setRolesError(errorText(error, t))
-      setRolesLoading(false)
-    }
-  }, [adminClient, t])
+  // Roles + the permission catalog load only while the roles section is
+  // open (as before) and are cached, so revisiting the section is instant.
+  const { data: rolesResponse, isLoading: rolesQueryLoading, error: rolesQueryError } = useRoles(adminClient, { enabled: section === 'roles' })
+  const roles = rolesResponse?.roles ?? null
+  const { data: permissionsResponse, isLoading: permissionsQueryLoading, error: permissionsQueryError } = usePermissions(adminClient, { enabled: section === 'roles' })
+  const roleCatalog = permissionsResponse?.permissions ?? null
+  const rolesLoading = rolesQueryLoading || permissionsQueryLoading
+  const rolesError = rolesQueryError !== null
+    ? errorText(rolesQueryError, t)
+    : permissionsQueryError !== null
+      ? errorText(permissionsQueryError, t)
+      : ''
 
-  useEffect(() => {
-    if (section !== 'roles') return
-    const controller = new AbortController()
-    void loadRoles(controller.signal)
-    return () => controller.abort()
-  }, [loadRoles, section])
+  // Users of the role being inspected; keyed by role id so switching roles
+  // fetches the new list (and reuses the cache when going back).
+  const { data: detailUsersResponse, isLoading: detailLoading, error: detailUsersQueryError } = useRoleUsers(adminClient, detailRole?.id ?? null)
+  const detailUsers = detailUsersResponse?.users ?? null
+  const detailError = detailUsersQueryError === null ? '' : errorText(detailUsersQueryError, t)
+
+  const createRoleMutation = useCreateRole(adminClient)
+  const updateRoleMutation = useUpdateRole(adminClient)
+  const deleteRoleMutation = useDeleteRole(adminClient)
+  const assignRoleMutation = useAssignRole(adminClient)
+  const removeRoleMutation = useRemoveRole(adminClient)
+  const editorSaving = createRoleMutation.isPending || updateRoleMutation.isPending
 
   const openRoleEditor = useCallback((role: AdminRole | 'new') => {
     setEditingRole(role)
@@ -452,153 +431,95 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
   const saveRoleEditor = useCallback(async (event: FormEvent) => {
     event.preventDefault()
     if (editorSaving || editingRole === null) return
-    setEditorSaving(true)
     setRolesMessage('')
     try {
       const description = editorDescription.trim() === '' ? null : editorDescription.trim()
       if (editingRole === 'new') {
-        await adminClient.createRole({ name: editorName.trim(), description, permission_keys: editorKeys })
+        await createRoleMutation.mutateAsync({ name: editorName.trim(), description, permission_keys: editorKeys })
       } else {
-        await adminClient.updateRole(editingRole.id, { description, permission_keys: editorKeys })
+        await updateRoleMutation.mutateAsync({ roleId: editingRole.id, input: { description, permission_keys: editorKeys } })
       }
       setRolesMessage(t('roles.actionDone'))
       setEditingRole(null)
-      await loadRoles()
+      // The mutation hooks invalidate the roles cache, so the list refetches.
     } catch (error: unknown) {
       setRolesMessage(errorText(error, t))
-    } finally {
-      setEditorSaving(false)
     }
-  }, [adminClient, editorDescription, editorKeys, editorName, editorSaving, editingRole, loadRoles, t])
+  }, [createRoleMutation, updateRoleMutation, editorDescription, editorKeys, editorName, editorSaving, editingRole, t])
 
   const deleteRole = useCallback(async () => {
     if (confirmDeleteRole === null) return
     setRolesMessage('')
     try {
-      await adminClient.deleteRole(confirmDeleteRole.id)
+      await deleteRoleMutation.mutateAsync(confirmDeleteRole.id)
       setRolesMessage(t('roles.actionDone'))
       setConfirmDeleteRole(null)
-      await loadRoles()
     } catch (error: unknown) {
       setRolesMessage(errorText(error, t))
     }
-  }, [adminClient, confirmDeleteRole, loadRoles, t])
-
-  const loadDetailUsers = useCallback(async (role: AdminRole, signal?: AbortSignal) => {
-    setDetailLoading(true)
-    setDetailError('')
-    try {
-      const response = await adminClient.listRoleUsers(role.id, null, 100, signal)
-      setDetailUsers(response.users)
-      setDetailLoading(false)
-    } catch (error: unknown) {
-      if (error instanceof Error && error.name === 'AbortError') return
-      setDetailError(errorText(error, t))
-      setDetailLoading(false)
-    }
-  }, [adminClient, t])
+  }, [deleteRoleMutation, confirmDeleteRole, t])
 
   const openRoleDetail = useCallback((role: AdminRole) => {
     setDetailRole(role)
-    setDetailUsers(null)
     setAddUserEmail('')
-    void loadDetailUsers(role)
-  }, [loadDetailUsers])
+  }, [])
 
   const addRoleUser = useCallback(async (event: FormEvent) => {
     event.preventDefault()
     if (detailRole === null || addUserEmail.trim() === '') return
     setRolesMessage('')
     try {
+      // One-off lookup by email (not rendered data, so no query cache).
       const found = await adminClient.listUsers({ search: addUserEmail.trim(), status: 'all', verified: 'all', role: 'all', cursor: null, limit: 1 })
       const target = found.users[0]
       if (!target) {
         setRolesMessage(t('roles.userNotFound'))
         return
       }
-      await adminClient.assignRole(detailRole.id, target.id)
+      await assignRoleMutation.mutateAsync({ roleId: detailRole.id, userId: target.id })
       setRolesMessage(t('roles.actionDone'))
       setAddUserEmail('')
       setAddUserDialogOpen(false)
-      await loadDetailUsers(detailRole)
-      await loadRoles()
     } catch (error: unknown) {
       setRolesMessage(errorText(error, t))
     }
-  }, [addUserEmail, adminClient, detailRole, loadDetailUsers, loadRoles, t])
+  }, [addUserEmail, adminClient, assignRoleMutation, detailRole, t])
 
   const removeRoleUser = useCallback(async (target: AdminUserListItem) => {
     if (detailRole === null) return
     setDetailPendingUserId(target.id)
     setRolesMessage('')
     try {
-      await adminClient.removeRole(detailRole.id, target.id)
+      await removeRoleMutation.mutateAsync({ roleId: detailRole.id, userId: target.id })
       setRolesMessage(t('roles.actionDone'))
-      await loadDetailUsers(detailRole)
-      await loadRoles()
     } catch (error: unknown) {
       setRolesMessage(errorText(error, t))
     } finally {
       setDetailPendingUserId(null)
     }
-  }, [adminClient, detailRole, loadDetailUsers, loadRoles, t])
+  }, [detailRole, removeRoleMutation, t])
 
-  const [dumpPassword, setDumpPassword] = useState('')
-  const [dumpBusy, setDumpBusy] = useState(false)
-  const [dumpMessage, setDumpMessage] = useState('')
-
-  const downloadDump = useCallback(async (event: FormEvent) => {
-    event.preventDefault()
-    if (dumpBusy || dumpPassword === '') return
-    setDumpBusy(true)
-    setDumpMessage('')
-    try {
-      const { filename, blob } = await adminClient.downloadDbDump(dumpPassword)
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = filename
-      anchor.click()
-      // Revoking synchronously can truncate the download in some browsers;
-      // the Settings page already defers this by the same 1000 ms.
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
-      setDumpPassword('')
-      setDumpMessage(t('dump.downloaded', { filename }))
-    } catch (error) {
-      setDumpMessage(errorText(error, t))
-    } finally {
-      setDumpBusy(false)
-    }
-  }, [adminClient, dumpBusy, dumpPassword, t])
-
-  const [settingsResponse, setSettingsResponse] = useState<AdminSettingsResponse | null>(null)
-  const [settingsError, setSettingsError] = useState('')
-  const [settingsLoading, setSettingsLoading] = useState(true)
   const [settingsDraft, setSettingsDraft] = useState<SettingsDraft>({})
-  const [settingsSaving, setSettingsSaving] = useState(false)
   const [settingsMessage, setSettingsMessage] = useState('')
   const settingsLoadedRef = useRef(false)
 
+  // Settings load only while the settings section is open (as before) and
+  // are cached, so revisiting the section is instant.
+  const { data: settingsData, isLoading: settingsLoading, error: settingsQueryError } = useSettings(adminClient, { enabled: section === 'settings' })
+  const settingsResponse = settingsData ?? null
+  const settingsError = settingsQueryError === null ? '' : errorText(settingsQueryError, t)
+  const updateSettingsMutation = useUpdateSettings(adminClient)
+  const settingsSaving = updateSettingsMutation.isPending
+
+  // Initialise the draft from the server values once (as before); a save
+  // refreshes it explicitly below, so background refetches never clobber
+  // an in-progress edit.
   useEffect(() => {
-    if (section !== 'settings' || settingsLoadedRef.current) return
-    const controller = new AbortController()
-    let active = true
-    void adminClient.getSettings(controller.signal).then(
-      (response) => {
-        if (!active) return
-        setSettingsResponse(response)
-        setSettingsDraft(draftFromSettings(response.settings))
-        settingsLoadedRef.current = true
-        setSettingsLoading(false)
-      },
-      (error: unknown) => {
-        if (!active) return
-        if (!(error instanceof Error && error.name === 'AbortError')) setSettingsError(errorText(error, t))
-        setSettingsLoading(false)
-      },
-    )
-    return () => { active = false; controller.abort() }
-  }, [section, adminClient, t])
+    if (settingsResponse !== null && !settingsLoadedRef.current) {
+      setSettingsDraft(draftFromSettings(settingsResponse.settings))
+      settingsLoadedRef.current = true
+    }
+  }, [settingsResponse])
 
   const saveSettings = useCallback(async () => {
     if (!settingsResponse || settingsSaving) return
@@ -611,88 +532,50 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       setSettingsMessage(t('settings.saved'))
       return
     }
-    setSettingsSaving(true)
     setSettingsMessage('')
     try {
-      const response = await adminClient.updateSettings(updates)
-      setSettingsResponse(response)
+      const response = await updateSettingsMutation.mutateAsync(updates)
       setSettingsDraft(draftFromSettings(response.settings))
       setSettingsMessage(t('settings.saved'))
     } catch (error) {
       setSettingsMessage(errorText(error, t))
-    } finally {
-      setSettingsSaving(false)
     }
-  }, [adminClient, settingsDraft, settingsResponse, settingsSaving, t])
+  }, [settingsDraft, settingsResponse, settingsSaving, t, updateSettingsMutation])
 
   const [auditFilters, setAuditFilters] = useState({ actor: '', target: '', action: '', from: '', to: '' })
   const [auditDraft, setAuditDraft] = useState(auditFilters)
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
-  const [auditPage, setAuditPage] = useState<AdminAuditResponse | null>(null)
-  const [auditError, setAuditError] = useState('')
-  const [auditLoading, setAuditLoading] = useState(true)
   const [auditCursorStack, setAuditCursorStack] = useState<(string | null)[]>([null])
-  const auditLoadedRef = useRef(false)
-  /** Actor user id → display name (or email); falls back to the short id when unknown. */
-  const [auditUserNames, setAuditUserNames] = useState<ReadonlyMap<string, string>>(new Map())
   /** Row whose full record is shown in the metadata dialog; null when closed. */
   const [auditDetailRow, setAuditDetailRow] = useState<AdminAuditRow | null>(null)
 
-  const loadAudit = useCallback(async (cursor: string | null, filters: typeof auditFilters, signal?: AbortSignal) => {
-    setAuditLoading(true)
-    setAuditError('')
-    try {
-      setAuditPage(await adminClient.listAudit({
-        actorUserId: filters.actor.trim() || undefined,
-        targetUserId: filters.target.trim() || undefined,
-        action: filters.action || undefined,
-        from: filters.from ? new Date(filters.from).toISOString() : undefined,
-        to: filters.to ? new Date(filters.to).toISOString() : undefined,
-        cursor,
-        limit: 100,
-      }, signal))
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') return
-      setAuditError(errorText(error, t))
-    } finally {
-      setAuditLoading(false)
-    }
-  }, [adminClient, t])
+  // The audit list loads only while the audit section is open (as before)
+  // and is cached per filter/cursor, so revisiting the section is instant.
+  // The query is memoised so the query key is stable across renders.
+  const auditQuery = useMemo<AdminAuditListQuery>(() => ({
+    actorUserId: auditFilters.actor.trim() || undefined,
+    targetUserId: auditFilters.target.trim() || undefined,
+    action: auditFilters.action || undefined,
+    from: auditFilters.from ? new Date(auditFilters.from).toISOString() : undefined,
+    to: auditFilters.to ? new Date(auditFilters.to).toISOString() : undefined,
+    cursor: auditCursorStack[auditCursorStack.length - 1] ?? null,
+    limit: 100,
+  }), [auditFilters, auditCursorStack])
+  const { data: auditData, isLoading: auditLoading, error: auditQueryError } = useAuditList(adminClient, auditQuery, { enabled: section === 'audit' })
+  const auditPage = auditData ?? null
+  const auditError = auditQueryError === null ? '' : errorText(auditQueryError, t)
 
-  useEffect(() => {
-    if (section !== 'audit' || auditLoadedRef.current) return
-    const controller = new AbortController()
-    let active = true
-    void adminClient.listAudit({ cursor: null, limit: 100 }, controller.signal).then(
-      (page) => {
-        if (!active) return
-        setAuditPage(page)
-        auditLoadedRef.current = true
-        setAuditLoading(false)
-      },
-      (error: unknown) => {
-        if (!active) return
-        if (!(error instanceof Error && error.name === 'AbortError')) setAuditError(errorText(error, t))
-        setAuditLoading(false)
-      },
-    )
-    // Best-effort: resolve actor ids to names. A failure here never blocks the log.
-    void adminClient.listUsers({ cursor: null, limit: 100 }, controller.signal).then(
-      (page) => {
-        if (!active) return
-        setAuditUserNames(new Map(page.users.map((user) => [user.id, user.display_name?.trim() || user.email])))
-      },
-      () => { /* keep the short-id fallback */ },
-    )
-    return () => { active = false; controller.abort() }
-  }, [section, adminClient, t])
+  /** Actor user id → display name (or email); falls back to the short id when unknown. */
+  const auditUserNames = useMemo(
+    () => new Map((users100Response?.users ?? []).map((user) => [user.id, user.display_name?.trim() || user.email])),
+    [users100Response],
+  )
 
   const applyAuditFilters = useCallback(() => {
     setAuditFilters(auditDraft)
     setAuditCursorStack([null])
     setMoreFiltersOpen(false)
-    void loadAudit(null, auditDraft)
-  }, [auditDraft, loadAudit])
+  }, [auditDraft])
 
   const clearAuditFilters = useCallback(() => {
     const empty = { actor: '', target: '', action: '', from: '', to: '' }
@@ -700,22 +583,17 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     setAuditFilters(empty)
     setAuditCursorStack([null])
     setMoreFiltersOpen(false)
-    void loadAudit(null, empty)
-  }, [loadAudit])
+  }, [])
 
   const auditNextPage = useCallback(() => {
     if (!auditPage?.has_more || !auditPage.next_cursor) return
-    const nextStack = [...auditCursorStack, auditPage.next_cursor]
-    setAuditCursorStack(nextStack)
-    void loadAudit(auditPage.next_cursor, auditFilters)
-  }, [auditCursorStack, auditFilters, auditPage, loadAudit])
+    setAuditCursorStack((stack) => [...stack, auditPage.next_cursor as string])
+  }, [auditPage])
 
   const auditPreviousPage = useCallback(() => {
     if (auditCursorStack.length < 2) return
-    const nextStack = auditCursorStack.slice(0, -1)
-    setAuditCursorStack(nextStack)
-    void loadAudit(nextStack[nextStack.length - 1] ?? null, auditFilters)
-  }, [auditCursorStack, auditFilters, loadAudit])
+    setAuditCursorStack((stack) => stack.slice(0, -1))
+  }, [auditCursorStack.length])
 
   const renderOverview = () => {
     const days = trend?.days ?? []
@@ -947,7 +825,9 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
           </CardContent>
           <CardFooter className="justify-between gap-4 max-[430px]:flex-col max-[430px]:items-start">
             {settingsMessage ? <p className="text-xs leading-relaxed text-muted-foreground">{settingsMessage}</p> : <span />}
-            <Button type="button" disabled={settingsSaving} onClick={() => void saveSettings()} variant={settingsSaving ? 'outline' : 'default'}>{settingsSaving ? t('loading') : t('settings.saveChanges')}</Button>
+            {can('settings:manage') ? (
+              <Button type="button" disabled={settingsSaving} onClick={() => void saveSettings()} variant={settingsSaving ? 'outline' : 'default'}>{settingsSaving ? t('loading') : t('settings.saveChanges')}</Button>
+            ) : null}
           </CardFooter>
         </Card>
       )}
@@ -1005,32 +885,12 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
           </CardContent>
           <CardFooter className="justify-between gap-4 max-[430px]:flex-col max-[430px]:items-start">
             {settingsMessage ? <p className="text-xs leading-relaxed text-muted-foreground">{settingsMessage}</p> : <span />}
-            <Button type="button" disabled={settingsSaving} onClick={() => void saveSettings()} variant={settingsSaving ? 'outline' : 'default'}>{settingsSaving ? t('loading') : t('settings.saveChanges')}</Button>
+            {can('settings:manage') ? (
+              <Button type="button" disabled={settingsSaving} onClick={() => void saveSettings()} variant={settingsSaving ? 'outline' : 'default'}>{settingsSaving ? t('loading') : t('settings.saveChanges')}</Button>
+            ) : null}
           </CardFooter>
         </Card>
       )}
-    </>
-  )
-
-  const renderSettingsDump = () => (
-    <>
-      <Card className="mt-4">
-        <CardHeader>
-          <CardDescription className="text-xs font-bold uppercase tracking-widest">{t('dump.eyebrow')}</CardDescription>
-          <CardTitle id="admin-dump-title">{t('dump.title')}</CardTitle>
-          <CardAction><Database className="size-5 text-muted-foreground" aria-hidden="true" /></CardAction>
-        </CardHeader>
-        <CardContent>
-          <form className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 max-[430px]:grid-cols-1" onSubmit={(event) => void downloadDump(event)}>
-            <div className="grid gap-1.5">
-              <Label htmlFor="admin-dump-password">{t('dump.passwordLabel')}</Label>
-              <Input id="admin-dump-password" type="password" autoComplete="current-password" value={dumpPassword} onChange={(event) => setDumpPassword(event.target.value)} disabled={dumpBusy} placeholder={t('dump.passwordLabel')} />
-            </div>
-            <Button type="submit" disabled={dumpBusy || dumpPassword === ''} variant={dumpBusy || dumpPassword === '' ? 'outline' : 'default'} className="max-[430px]:w-full">{dumpBusy ? t('dump.downloading') : t('dump.download')}</Button>
-          </form>
-          {dumpMessage ? <p className="mt-2 text-xs leading-relaxed text-muted-foreground" role="status">{dumpMessage}</p> : <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{t('dump.loginPasswordNote')}</p>}
-        </CardContent>
-      </Card>
     </>
   )
 
@@ -1187,7 +1047,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     if (role === null) return null
     const isNew = role === 'new'
     const isSuperAdmin = role !== 'new' && role.name === 'super_admin'
-    const moduleOrder = ['overview', 'users', 'settings', 'audit', 'roles', 'dump']
+    const moduleOrder = ['overview', 'users', 'roles', 'settings', 'audit', 'security', 'health', 'errors', 'announcements']
     const grouped = moduleOrder
       .map((module) => ({ module, permissions: (roleCatalog ?? []).filter((permission) => permission.module === module) }))
       .filter((group) => group.permissions.length > 0)
@@ -1315,9 +1175,9 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
                     </div>
                     {isSuperAdmin ? (
                       <span className="text-xs text-muted-foreground">{t('roles.unchangeable')}</span>
-                    ) : (
+                    ) : can('roles:assign') ? (
                       <Button type="button" disabled={detailPendingUserId !== null || target.id === currentUserId} onClick={() => void removeRoleUser(target)} variant="outline" size="sm">{t('roles.removeUser')}</Button>
-                    )}
+                    ) : null}
                   </div>
                 ))}
               </div>
@@ -1395,11 +1255,13 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
                             <UsersIcon size={16} aria-hidden="true" />
                             {t('roles.roleUsers')}
                           </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => openRoleEditor(role)}>
-                            {role.name === 'super_admin' ? <Eye size={16} aria-hidden="true" /> : <Pencil size={16} aria-hidden="true" />}
-                            {role.name === 'super_admin' ? t('roles.viewRole') : t('roles.editRole')}
-                          </DropdownMenuItem>
-                          {!role.is_system ? (
+                          {role.name === 'super_admin' || can('roles:edit') ? (
+                            <DropdownMenuItem onClick={() => openRoleEditor(role)}>
+                              {role.name === 'super_admin' ? <Eye size={16} aria-hidden="true" /> : <Pencil size={16} aria-hidden="true" />}
+                              {role.name === 'super_admin' ? t('roles.viewRole') : t('roles.editRole')}
+                            </DropdownMenuItem>
+                          ) : null}
+                          {!role.is_system && can('roles:delete') ? (
                             <DropdownMenuItem variant="destructive" onClick={() => setConfirmDeleteRole(role)}>
                               <Trash2 size={16} aria-hidden="true" />
                               {t('roles.deleteRole')}
@@ -1422,7 +1284,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
   const rolesBack = section === 'roles' && editingRole !== null
     ? () => setEditingRole(null)
     : section === 'roles' && detailRole !== null
-      ? () => { setDetailRole(null); setDetailUsers(null) }
+      ? () => { setDetailRole(null) }
       : null
   const topbarBack = section === 'users' ? userDetailBack : section === 'announcements' ? announcementDetailBack : section === 'roles' ? rolesBack : null
 
@@ -1431,23 +1293,23 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       user={user}
       onNavigate={onNavigate}
       onLogout={onLogout}
-      title={section === 'users' && userDetailBack ? t('users.detailsTitle') : section === 'overview' ? t('overview.title') : section === 'users' ? t('users.title') : section === 'roles' && editingRole !== null ? (editingRole === 'new' ? t('roles.newRole') : editingRole.name === 'super_admin' ? t('roles.viewRole') : t('roles.editRole')) : section === 'roles' && detailRole !== null ? detailRole.name : section === 'roles' ? t('roles.title') : section === 'settings' ? (settingsView === 'dump' ? t('dump.title') : settingsView === 'smtp' ? 'SMTP' : t('settings.title')) : section === 'security' ? (securityView === 'overview' ? t('security.title') : securityView === 'alerts' ? t('security.tabsAlerts') : securityView === 'logins' ? t('security.tabsLogins') : t('security.tabsDevices')) : section === 'health' ? t('health.title') : section === 'errors' ? t('errors.title') : section === 'announcements' && announcementDetailBack ? t('announcements.detailTitle') : section === 'announcements' ? t('announcements.title') : t('audit.title')}
+      title={section === 'users' && userDetailBack ? t('users.detailsTitle') : section === 'overview' ? t('overview.title') : section === 'users' ? t('users.title') : section === 'roles' && editingRole !== null ? (editingRole === 'new' ? t('roles.newRole') : editingRole.name === 'super_admin' ? t('roles.viewRole') : t('roles.editRole')) : section === 'roles' && detailRole !== null ? detailRole.name : section === 'roles' ? t('roles.title') : section === 'settings' ? (settingsView === 'smtp' ? 'SMTP' : t('settings.title')) : section === 'security' ? (securityView === 'overview' ? t('security.title') : securityView === 'alerts' ? t('security.tabsAlerts') : securityView === 'logins' ? t('security.tabsLogins') : t('security.tabsDevices')) : section === 'health' ? t('health.title') : section === 'errors' ? t('errors.title') : section === 'announcements' && announcementDetailBack ? t('announcements.detailTitle') : section === 'announcements' ? t('announcements.title') : t('audit.title')}
       topbarAction={topbarBack !== null ? (
         <Button type="button" variant="ghost" size="icon" aria-label={section === 'users' ? t('users.backToList') : section === 'announcements' ? t('announcements.backToList') : t('roles.backToList')} onClick={topbarBack}>
           <ChevronLeft className="size-4" aria-hidden="true" />
         </Button>
       ) : undefined}
-      topbarEndAction={section === 'announcements' && announcementDetailBack === null && can('settings:manage') ? (
+      topbarEndAction={section === 'announcements' && announcementDetailBack === null && can('announcements:create') ? (
         <Button type="button" variant="outline" onClick={() => setAnnouncementCreateKey((key) => key + 1)}>
           <Plus className="size-4" aria-hidden="true" />
           {t('announcements.create')}
         </Button>
-      ) : section === 'roles' && detailRole !== null && detailRole.name !== 'super_admin' ? (
+      ) : section === 'roles' && detailRole !== null && detailRole.name !== 'super_admin' && can('roles:assign') ? (
         <Button type="button" variant="outline" onClick={() => setAddUserDialogOpen(true)}>
           <UserPlus className="size-4" aria-hidden="true" />
           {t('roles.addUser')}
         </Button>
-      ) : section === 'roles' && editingRole === null && detailRole === null ? (
+      ) : section === 'roles' && editingRole === null && detailRole === null && can('roles:create') ? (
         <Button type="button" variant="outline" onClick={() => openRoleEditor('new')}>
           <Plus className="size-4" aria-hidden="true" />
           {t('roles.addRole')}
@@ -1488,7 +1350,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       </>)}
     >
       <div className="min-w-0 p-8 max-[760px]:p-4">
-        {section === 'overview' ? renderOverview() : section === 'users' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Users adminClient={adminClient} currentUserId={currentUserId} onDetailBack={setUserDetailBack} /></Suspense> : section === 'roles' ? renderRoles() : section === 'settings' ? (settingsView === 'dump' ? renderSettingsDump() : settingsView === 'smtp' ? renderSettingsSmtp() : renderSettingsGeneral()) : section === 'security' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Security adminClient={adminClient} view={securityView} /></Suspense> : section === 'health' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Health adminClient={adminClient} /></Suspense> : section === 'errors' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Errors adminClient={adminClient} canManage={can('settings:manage')} /></Suspense> : section === 'announcements' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Announcements adminClient={adminClient} canManage={can('settings:manage')} onDetailBack={setAnnouncementDetailBack} createRequestKey={announcementCreateKey} /></Suspense> : renderAudit()}
+        {section === 'overview' ? renderOverview() : section === 'users' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Users adminClient={adminClient} currentUserId={currentUserId} onDetailBack={setUserDetailBack} can={can} /></Suspense> : section === 'roles' ? renderRoles() : section === 'settings' ? (settingsView === 'smtp' ? renderSettingsSmtp() : renderSettingsGeneral()) : section === 'security' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Security adminClient={adminClient} view={securityView} /></Suspense> : section === 'health' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Health adminClient={adminClient} /></Suspense> : section === 'errors' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Errors adminClient={adminClient} canResolve={can('errors:resolve')} /></Suspense> : section === 'announcements' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Announcements adminClient={adminClient} canEdit={can('announcements:edit')} canPublish={can('announcements:publish')} onDetailBack={setAnnouncementDetailBack} createRequestKey={announcementCreateKey} /></Suspense> : renderAudit()}
       </div>
     </BackendShell>
   )

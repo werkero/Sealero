@@ -187,6 +187,13 @@ export interface VaultClient {
    */
   exportBackupFull(masterPassword: string, recoveryKey: string, signal?: AbortSignal): Promise<Uint8Array>
   /**
+   * Verifies the given master password against the retained wrapped DEK
+   * without changing session state. Throws `invalid_master_password` on a
+   * wrong master password and `vault_locked` when the vault is locked.
+   * Used to gate sensitive plaintext exports.
+   */
+  verifyMasterPassword(masterPassword: string, signal?: AbortSignal): Promise<void>
+  /**
    * Exports the unlocked session (base64 DEK + KEK, dek version,
    * vault-key record) for the session layer to keep in the current
    * tab's sessionStorage, so a refresh inside the idle window restores

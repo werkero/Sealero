@@ -32,17 +32,17 @@ export function createAdminSecurityRoutes(
   const routes = new Hono<AuthenticatedEnvironment>();
 
   routes.get('/security/overview', async (context) => {
-    await requirePermission(store, context, 'audit:read');
+    await requirePermission(store, context, 'security:read');
     return context.json(await service.getOverview());
   });
 
   routes.get('/security/trend', async (context) => {
-    await requirePermission(store, context, 'audit:read');
+    await requirePermission(store, context, 'security:read');
     return context.json(await service.getTrend(queryDays(context)));
   });
 
   routes.get('/security/alerts', async (context) => {
-    await requirePermission(store, context, 'audit:read');
+    await requirePermission(store, context, 'security:read');
     const page = await service.listAlerts({
       cursor: queryCursor(context),
       limit: queryLimit(context),
@@ -52,7 +52,7 @@ export function createAdminSecurityRoutes(
   });
 
   routes.get('/security/logins', async (context) => {
-    await requirePermission(store, context, 'audit:read');
+    await requirePermission(store, context, 'security:read');
     const page = await service.listLogins({
       search: querySearch(context),
       result: queryResult(context),
@@ -66,7 +66,7 @@ export function createAdminSecurityRoutes(
   });
 
   routes.get('/security/devices', async (context) => {
-    await requirePermission(store, context, 'audit:read');
+    await requirePermission(store, context, 'security:read');
     const page = await service.listDevices({
       search: querySearch(context),
       cursor: queryCursor(context),

@@ -121,6 +121,7 @@ export interface AppRoutesProps {
   onExportBackup: () => Promise<Uint8Array | null>
   /** Full v3 container (KEK + recovery-key wrappings) for manual export. */
   onExportBackupFull: (masterPassword: string, recoveryKey: string) => Promise<Uint8Array>
+  onVerifyMasterPassword: (masterPassword: string) => Promise<void>
   /** Sends the 6-digit account-deletion code to the user's email. */
   onRequestDeleteCode: () => Promise<void>
   /** Permanently deletes the account. */
@@ -165,7 +166,7 @@ function AdminRoute(props: AppRoutesProps) {
 function VaultRoute(props: AppRoutesProps & { screen: 'vault' | 'generator' | 'settings' | 'health' | 'confirmations' | 'devices' | 'backup' | 'notifications' }) {
   const { userId, itemId } = useParams()
   const { t } = useTranslation(['common', 'vault', 'settings', 'backup'])
-  const { user, vaultClient, isUnlocked, isAdmin, items, selectedItem, loadingItemId, detailLoadErrorId, screen, onNavigate, onLogin, onLock, onLogout, onOpenItem, onCreateItem, onUpdateItem, onImportCreateItem, onImportUpdateItem, onDeleteItem, onCopy, loadHealthItem, appearancePreference, onAppearanceChange, onExportBackup, onExportBackupFull, onRequestDeleteCode, onDeleteAccount, getAccessToken, refreshAccessToken, autoLockMinutes, onAutoLockMinutesChange, onUpdateUserProfile, onChangeLoginPassword } = props
+  const { user, vaultClient, isUnlocked, isAdmin, items, selectedItem, loadingItemId, detailLoadErrorId, screen, onNavigate, onLogin, onLock, onLogout, onOpenItem, onCreateItem, onUpdateItem, onImportCreateItem, onImportUpdateItem, onDeleteItem, onCopy, loadHealthItem, appearancePreference, onAppearanceChange, onExportBackup, onExportBackupFull, onVerifyMasterPassword, onRequestDeleteCode, onDeleteAccount, getAccessToken, refreshAccessToken, autoLockMinutes, onAutoLockMinutesChange, onUpdateUserProfile, onChangeLoginPassword } = props
 
   if (!user || userId !== user.id || !isUnlocked) {
     return <Login onLogin={onLogin} onNavigate={onNavigate} onAppearanceChange={onAppearanceChange} />
@@ -201,7 +202,7 @@ function VaultRoute(props: AppRoutesProps & { screen: 'vault' | 'generator' | 's
   if (screen === 'backup') {
     return (
       <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" vaultClient={vaultClient} activeNav="none" isAdmin={isAdmin} settingsNav settingsActiveItem="backup" title={t('settings:backupTitle')} onFilterChange={() => onNavigate(`/users/${user.id}`)} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
-        <BackupPage user={user} items={items} loadItem={loadHealthItem} onExportBackup={onExportBackup} onExportBackupFull={onExportBackupFull} onImportCreateItem={onImportCreateItem} onImportUpdateItem={onImportUpdateItem} />
+        <BackupPage user={user} items={items} loadItem={loadHealthItem} onExportBackup={onExportBackup} onExportBackupFull={onExportBackupFull} onVerifyMasterPassword={onVerifyMasterPassword} onImportCreateItem={onImportCreateItem} onImportUpdateItem={onImportUpdateItem} />
       </VaultLayout>
     )
   }

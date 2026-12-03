@@ -996,6 +996,20 @@ export function createHttpVaultClient(baseUrl = ''): VaultClient {
       }
     },
 
+    async verifyMasterPassword(masterPassword: string, signal?: AbortSignal): Promise<void> {
+      throwIfAborted(signal)
+      if (!vaultKeyRecord || !userId) throw new VaultApiError('vault_locked', 401, 'vault_locked')
+      const params = parseKdfParams(vaultKeyRecord.kdf_params)
+      const kekCandidate = await deriveKek(masterPassword, vaultKeyRecord.kdf_salt, params)
+      try {
+        await unwrapDek(vaultKeyRecord.wrapped_dek, vaultKeyRecord.nonce, kekCandidate, userId, vaultKeyRecord.dek_version)
+      } catch {
+        kekCandidate.fill(0)
+        throw new VaultApiError('invalid_master_password', 401, 'invalid_master_password')
+      }
+      kekCandidate.fill(0)
+    },
+
     exportSessionUnlock() {
       if (!dekBytes || !kekBytes || dekVersion === null || !vaultKeyRecord) return null
       return { dek: toBase64(dekBytes), kek: toBase64(kekBytes), version: dekVersion, record: vaultKeyRecord }

@@ -86,17 +86,6 @@
     "smtpFrom": "Adresse e-mail facultative · 1–255 caractères.",
     "semver": "Version sémantique facultative · X.Y.Z."
   },
-  "dump": {
-    "eyebrow": "Base de données",
-    "title": "Export chiffré de la base de données",
-    "passwordLabel": "Saisissez à nouveau le mot de passe du compte",
-    "download": "Télécharger l’export chiffré",
-    "loginPasswordNote": "Le mot de passe de connexion sert uniquement à vérifier ce téléchargement et n’est jamais stocké. Le mot de passe maître n’est pas accepté ici.",
-    "downloading": "Préparation du téléchargement…",
-    "downloaded": "Dump chiffré téléchargé : {{filename}}",
-    "failed": "Échec du téléchargement.",
-    "wrongPassword": "Le mot de passe de connexion est incorrect."
-  },
   "audit": {
     "title": "Journal d’audit",
     "actorFilter": "ID utilisateur de l’acteur",
@@ -288,16 +277,34 @@
       "settings": "Paramètres système",
       "audit": "Journal d’audit",
       "roles": "Gestion des rôles",
-      "dump": "Sauvegarde de la base de données"
+      "announcements": "Gestion des annonces",
+      "security": "Centre de sécurité",
+      "health": "Santé du système",
+      "errors": "Journaux d’erreurs"
     },
     "descriptions": {
       "overviewRead": "Voir la vue d’ensemble de la console et la tendance des utilisateurs",
       "usersRead": "Voir la liste et les détails des utilisateurs",
-      "usersManage": "Désactiver, activer et supprimer des utilisateurs ; nommer et révoquer des administrateurs ; révoquer des appareils",
+      "usersDisable": "Désactiver et activer des utilisateurs",
+      "usersDelete": "Supprimer des comptes utilisateur",
+      "usersRevokeDevices": "Révoquer les appareils des utilisateurs (tous et un seul)",
+      "settingsRead": "Voir les paramètres système",
       "settingsManage": "Voir et modifier les paramètres système",
       "auditRead": "Voir le journal d’audit",
-      "rolesManage": "Créer, modifier et supprimer des rôles ; modifier les autorisations des rôles ; assigner et retirer des utilisateurs de rôle",
-      "dumpRead": "Télécharger la sauvegarde chiffrée de la base de données"
+      "rolesRead": "Voir les rôles et le catalogue des autorisations",
+      "rolesCreate": "Créer des rôles",
+      "rolesEdit": "Modifier des rôles (nom et autorisations)",
+      "rolesDelete": "Supprimer des rôles",
+      "rolesAssign": "Assigner et retirer des utilisateurs de rôle ; nommer et révoquer des administrateurs",
+      "announcementsRead": "Voir la liste et les détails des annonces",
+      "announcementsCreate": "Créer des annonces",
+      "announcementsEdit": "Modifier des annonces",
+      "announcementsPublish": "Publier, retirer et archiver des annonces",
+      "announcementsDelete": "Supprimer des annonces",
+      "securityRead": "Voir le centre de sécurité",
+      "healthRead": "Voir la santé du système et les tâches",
+      "errorsRead": "Voir les journaux d’erreurs",
+      "errorsResolve": "Traiter et rouvrir les journaux d’erreurs"
     }
   },
   "pagination": {

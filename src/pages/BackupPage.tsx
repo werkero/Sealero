@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { VaultIdentity, VaultItem, VaultItemInput, VaultListItem } from '../client/contracts'
-import { inspectBackupContainer, type BackupContainerSummary } from '../features/settings/backup-local'
+import { getImportFileModifiedAt, inspectBackupContainer, parsePlaintextBackup, serializeImportCsv, type BackupContainerSummary, type ImportedVaultEntry, type ParsedImportFile } from '../features/settings/backup-local'
 import { backupFilename } from '../features/settings/cloud-backup'
 import { CloudBackupPanel } from '../features/settings/CloudBackupPanel'
 import { ImportSection } from '../features/settings/ImportSection'
@@ -11,7 +11,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '../compone
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { Input } from '../components/ui/input'
 
-export function BackupPage({ user, items, loadItem, onExportBackup, onExportBackupFull, onImportCreateItem, onImportUpdateItem }: {
+export function BackupPage({ user, items, loadItem, onExportBackup, onExportBackupFull, onVerifyMasterPassword, onImportCreateItem, onImportUpdateItem }: {
   user: VaultIdentity
   items: VaultListItem[]
   /** Loads a full decrypted item (needed for the plaintext backup, which includes passwords). */
@@ -20,6 +20,8 @@ export function BackupPage({ user, items, loadItem, onExportBackup, onExportBack
   onExportBackup: () => Promise<Uint8Array | null>
   /** Full v3 container (KEK + recovery-key wrappings) for manual export. */
   onExportBackupFull: (masterPassword: string, recoveryKey: string) => Promise<Uint8Array>
+  /** Verifies the master password without changing session state; throws `invalid_master_password` on mismatch. */
+  onVerifyMasterPassword: (masterPassword: string) => Promise<void>
   /** Creates an item without navigating (import only). */
   onImportCreateItem: (input: VaultItemInput) => Promise<VaultItem | null>
   onImportUpdateItem: (itemId: string, input: VaultItemInput) => Promise<VaultItem | null>
@@ -38,6 +40,9 @@ export function BackupPage({ user, items, loadItem, onExportBackup, onExportBack
   const [plaintextBusy, setPlaintextBusy] = useState(false)
   const [plaintextError, setPlaintextError] = useState('')
   const [plaintextDoneFile, setPlaintextDoneFile] = useState('')
+  const [plaintextMasterPassword, setPlaintextMasterPassword] = useState('')
+  const [plaintextFormat, setPlaintextFormat] = useState<'json' | 'csv'>('json')
+  const [plaintextRestore, setPlaintextRestore] = useState<{ nonce: number; fileName: string; modifiedAt: string | null; parsed: ParsedImportFile } | null>(null)
   const backupInputRef = useRef<HTMLInputElement>(null)
   const exportRecoveryKeyWordCount = useMemo(() => {
     const trimmed = exportRecoveryKey.trim()
@@ -50,12 +55,25 @@ export function BackupPage({ user, items, loadItem, onExportBackup, onExportBack
     setBackupFileName(file.name)
     setBackupSummary(null)
     setBackupError('')
+    const content = await file.text()
     try {
-      const content = await file.text()
       setBackupSummary(inspectBackupContainer(content))
+      return
     } catch (error) {
       const code = error instanceof Error ? error.message : 'backup_invalid_container'
-      setBackupError(code === 'backup_future_version' ? 'backup:errors.futureVersion' : 'backup:errors.invalidContainer')
+      if (code === 'backup_future_version') {
+        setBackupError('backup:errors.futureVersion')
+        return
+      }
+      // Not an encrypted container: try a plaintext backup and hand it to
+      // the import preview (same duplicate matching and create flow).
+      try {
+        const parsed = parsePlaintextBackup(content)
+        setPlaintextRestore({ nonce: Date.now(), fileName: file.name, modifiedAt: getImportFileModifiedAt(file.lastModified), parsed })
+        if (backupInputRef.current) backupInputRef.current.value = ''
+      } catch {
+        setBackupError('backup:errors.invalidContainer')
+      }
     }
   }
 
@@ -107,11 +125,18 @@ export function BackupPage({ user, items, loadItem, onExportBackup, onExportBack
     }
   }, [exportBusy, exportMasterPassword, exportRecoveryKey, onExportBackupFull])
 
+  const closePlaintextDialog = useCallback(() => {
+    setPlaintextMasterPassword('')
+    setPlaintextError('')
+    setPlaintextDialogOpen(false)
+  }, [])
+
   const downloadPlaintextBackup = useCallback(async () => {
-    if (plaintextBusy) return
+    if (plaintextBusy || !plaintextMasterPassword) return
     setPlaintextBusy(true)
     setPlaintextError('')
     try {
+      await onVerifyMasterPassword(plaintextMasterPassword)
       const fullItems = await Promise.all(items.map((item) => loadItem(item.id)))
       const data = fullItems.map((item) => ({
         id: item.id,
@@ -129,9 +154,21 @@ export function BackupPage({ user, items, loadItem, onExportBackup, onExportBack
         ...(item.recoveryCodes?.length ? { recoveryCodes: item.recoveryCodes } : {}),
         ...(item.mnemonic?.length ? { mnemonic: item.mnemonic } : {}),
       }))
-      const payload = { format: 'sealero-plaintext-backup', version: 1, exportedAt: new Date().toISOString(), items: data }
-      const filename = `sealero-plaintext-backup-${new Date().toISOString().slice(0, 10)}.json`
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+      const date = new Date().toISOString().slice(0, 10)
+      const filename = `sealero-plaintext-backup-${date}.${plaintextFormat}`
+      const blob = plaintextFormat === 'csv'
+        ? new Blob([serializeImportCsv(data.map((item, index): ImportedVaultEntry => ({
+          sourceIndex: index + 1,
+          name: item.name,
+          url: item.url,
+          username: item.username,
+          password: item.password,
+          note: item.note,
+          category: item.category,
+          tags: item.tags,
+          favorite: item.favorite,
+        })))], { type: 'text/csv' })
+        : new Blob([JSON.stringify({ format: 'sealero-plaintext-backup', version: 1, exportedAt: new Date().toISOString(), items: data }, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url
@@ -141,13 +178,19 @@ export function BackupPage({ user, items, loadItem, onExportBackup, onExportBack
       anchor.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
       setPlaintextDoneFile(filename)
+      setPlaintextMasterPassword('')
       setPlaintextDialogOpen(false)
-    } catch {
-      setPlaintextError('backup:plaintextFailed')
+    } catch (error) {
+      const code = error instanceof Error ? error.message : 'export_failed'
+      setPlaintextError(
+        code === 'invalid_master_password' ? 'backup:exportWrongPassword'
+          : code === 'vault_locked' ? 'backup:exportVaultLocked'
+            : 'backup:plaintextFailed',
+      )
     } finally {
       setPlaintextBusy(false)
     }
-  }, [plaintextBusy, items, loadItem])
+  }, [plaintextBusy, plaintextMasterPassword, plaintextFormat, items, loadItem, onVerifyMasterPassword])
 
   return (
     <div className="w-full space-y-6 p-8 max-[760px]:p-4">
@@ -194,21 +237,25 @@ export function BackupPage({ user, items, loadItem, onExportBackup, onExportBack
         </DialogContent>
       </Dialog>
 
-      <Dialog open={plaintextDialogOpen} onOpenChange={setPlaintextDialogOpen}>
+      <Dialog open={plaintextDialogOpen} onOpenChange={(open) => { if (!open) closePlaintextDialog() }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t('backup:plaintextButton')}</DialogTitle>
             <DialogDescription>{t('backup:plaintextDialogDescription')}</DialogDescription>
           </DialogHeader>
-          {plaintextError ? <p className="text-sm font-medium text-destructive" role="alert">{t(plaintextError)}</p> : null}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" disabled={plaintextBusy} onClick={() => void downloadPlaintextBackup()}>{plaintextBusy ? t('backup:backingUp') : t('backup:plaintextConfirm')}</Button>
-            <Button variant="outline" type="button" onClick={() => setPlaintextDialogOpen(false)}>{t('backup:cancel')}</Button>
+          <div className="grid gap-4">
+            <label className="grid gap-1.5"><span className="text-sm font-medium">{t('backup:exportMasterPassword')}</span><Input type="password" value={plaintextMasterPassword} autoComplete="current-password" onChange={(event) => setPlaintextMasterPassword(event.target.value)} /></label>
+            <div className="grid gap-1.5"><span className="text-sm font-medium">{t('backup:plaintextFormatLabel')}</span><div className="flex gap-2"><Button type="button" variant={plaintextFormat === 'json' ? 'default' : 'outline'} onClick={() => setPlaintextFormat('json')}>JSON</Button><Button type="button" variant={plaintextFormat === 'csv' ? 'default' : 'outline'} onClick={() => setPlaintextFormat('csv')}>CSV</Button></div>{plaintextFormat === 'csv' ? <span className="text-xs text-muted-foreground">{t('backup:plaintextCsvLoss')}</span> : null}</div>
+            {plaintextError ? <p className="text-sm font-medium text-destructive" role="alert">{t(plaintextError)}</p> : null}
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" type="button" onClick={closePlaintextDialog}>{t('backup:cancel')}</Button>
+              <Button type="button" disabled={plaintextBusy || !plaintextMasterPassword} onClick={() => void downloadPlaintextBackup()}>{plaintextBusy ? t('backup:backingUp') : t('backup:plaintextConfirm')}</Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
 
-      <ImportSection items={items} loadItem={loadItem} onCreateItem={onImportCreateItem} onUpdateItem={onImportUpdateItem} />
+      <ImportSection items={items} loadItem={loadItem} onCreateItem={onImportCreateItem} onUpdateItem={onImportUpdateItem} externalImport={plaintextRestore} onExternalImportConsumed={() => setPlaintextRestore(null)} />
 
       <Card aria-labelledby="settings-cloud-title">
         <CardHeader>

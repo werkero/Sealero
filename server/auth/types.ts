@@ -1,4 +1,3 @@
-import type { DbDumpTables } from '../admin/types.js';
 import type {
   McpConfirmationInput,
   McpConfirmationRecord,
@@ -194,13 +193,6 @@ export interface AuthTransaction {
    * changed state in this call (already-revoked devices are not counted).
    */
   revokeAllDevicesAndCount(userId: string, revokedAt: Date): Promise<number>;
-  /**
-   * Reads every row of all 16 tables in one snapshot, ordered by primary key,
-   * with values normalized for canonical JSON (dates as ISO 8601 strings).
-   * The server_settings smtp_pass value is returned as stored; callers that
-   * emit the dump must null it before serializing (System Design §5.2).
-   */
-  readDbDumpTables(): Promise<DbDumpTables>;
   revokeAllUnrevokedRefreshTokens(userId: string, revokedAt: Date): Promise<void>;
   revokeAllRefreshTokensForAccountDisabled(userId: string, revokedAt: Date): Promise<void>;
   revokeAllPasswordResetRefreshTokens(userId: string, revokedAt: Date): Promise<void>;

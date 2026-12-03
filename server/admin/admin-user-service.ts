@@ -64,7 +64,7 @@ export class AdminUserService {
 
   async disableUser(actorId: string, targetId: string, ipAddress: string | null): Promise<void> {
     const now = this.clock.now();
-    const outcome = await this.mutateUser(actorId, targetId, async (transaction, actor, target) => {
+    const outcome = await this.mutateUser(actorId, targetId, 'users:disable', async (transaction, actor, target) => {
       if (!await transaction.setUserDisabledAt(target.id, now)) throw new Error('The locked target user disappeared.');
       await transaction.revokeAllDevices(target.id, now);
       await transaction.revokeAllRefreshTokensForAccountDisabled(target.id, now);
@@ -84,7 +84,7 @@ export class AdminUserService {
 
   async enableUser(actorId: string, targetId: string, ipAddress: string | null): Promise<void> {
     const now = this.clock.now();
-    const outcome = await this.mutateUser(actorId, targetId, async (transaction, actor, target) => {
+    const outcome = await this.mutateUser(actorId, targetId, 'users:disable', async (transaction, actor, target) => {
       if (!await transaction.setUserDisabledAt(target.id, null)) throw new Error('The locked target user disappeared.');
       await transaction.insertAuditLog({
         actorUserId: actor.id,
@@ -124,7 +124,7 @@ export class AdminUserService {
 
         const actorRoles = await transaction.findUserRolesForUpdate(actorId);
       const actorPermissions = await transaction.findUserPermissionsForUpdate(actorId);
-        if (!actorPermissions.includes('users:manage')) return 'forbidden' as const;
+        if (!actorPermissions.includes('users:delete')) return 'forbidden' as const;
         const target = users.find((user) => user.id === targetId) ?? null;
         if (target === null) return 'not_found' as const;
         const targetRoles = targetId === actorId
@@ -202,7 +202,7 @@ export class AdminUserService {
           if (!passwordStillMatches) return 'invalid_password' as const;
           const actorRoles = await transaction.findUserRolesForUpdate(actorId);
       const actorPermissions = await transaction.findUserPermissionsForUpdate(actorId);
-          if (!actorPermissions.includes('users:manage')) return 'forbidden' as const;
+          if (!actorPermissions.includes('users:revoke_devices')) return 'forbidden' as const;
           const target = users.find((user) => user.id === targetId) ?? null;
           if (target === null) return 'not_found' as const;
           const targetRoles = targetId === actorId
@@ -256,7 +256,7 @@ export class AdminUserService {
 
   async makeAdmin(actorId: string, targetId: string, ipAddress: string | null): Promise<void> {
     const now = this.clock.now();
-    const outcome = await this.mutateUser(actorId, targetId, async (transaction, actor, target) => {
+    const outcome = await this.mutateUser(actorId, targetId, 'roles:assign', async (transaction, actor, target) => {
       if (!await transaction.grantAdminRole(target.id, actor.id, now)) {
         throw new Error('The admin role is not configured.');
       }
@@ -282,7 +282,7 @@ export class AdminUserService {
       if (isSet(actor.disabledAt)) return 'actor_disabled' as const;
       const actorRoles = await transaction.findUserRolesForUpdate(actorId);
       const actorPermissions = await transaction.findUserPermissionsForUpdate(actorId);
-      if (!actorPermissions.includes('users:manage')) return 'forbidden' as const;
+      if (!actorPermissions.includes('roles:assign')) return 'forbidden' as const;
       const target = users.find((user) => user.id === targetId) ?? null;
       if (target === null) return 'not_found' as const;
       const targetRoles = targetId === actorId
@@ -320,7 +320,7 @@ export class AdminUserService {
       if (isSet(actor.disabledAt)) return 'actor_disabled' as const;
       const actorRoles = await transaction.findUserRolesForUpdate(actorId);
       const actorPermissions = await transaction.findUserPermissionsForUpdate(actorId);
-      if (!actorPermissions.includes('users:manage')) return 'forbidden' as const;
+      if (!actorPermissions.includes('users:revoke_devices')) return 'forbidden' as const;
       const owner = users.find((user) => user.id === ownerId) ?? null;
       if (owner === null) return 'not_found' as const;
       // Same guard as deleteUser / removeAdmin / revoke-all-devices: a
@@ -353,6 +353,7 @@ export class AdminUserService {
   private async mutateUser(
     actorId: string,
     targetId: string,
+    permission: string,
     mutation: (transaction: AuthTransaction, actor: AuthUser, target: AuthUser) => Promise<void>,
     options: { readonly guardProtectedTarget?: boolean } = {},
   ): Promise<UserMutationOutcome> {
@@ -363,7 +364,7 @@ export class AdminUserService {
       if (isSet(actor.disabledAt)) return 'actor_disabled';
       const actorRoles = await transaction.findUserRolesForUpdate(actorId);
       const actorPermissions = await transaction.findUserPermissionsForUpdate(actorId);
-      if (!actorPermissions.includes('users:manage')) return 'forbidden';
+      if (!actorPermissions.includes(permission)) return 'forbidden';
       const target = users.find((user) => user.id === targetId) ?? null;
       if (target === null) return 'not_found';
       if (options.guardProtectedTarget === true) {

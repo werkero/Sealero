@@ -67,9 +67,6 @@ async function startLocalDevelopmentServer(): Promise<void> {
       jwtKeys: createEphemeralJwtKeys(),
       notifications: localOnlyNotifications,
       authCodeHmacSecret: randomBytes(32).toString('base64url'),
-      // Ephemeral dump key for local development only; deployment loads
-      // DB_DUMP_KEY from the environment (System Design §5.2, §8).
-      dbDumpKey: randomBytes(32),
       policyVersion: 'local-development',
       siteOrigin: LOCAL_DEVELOPMENT_SITE_ORIGIN,
       allowInsecureHttp: true,

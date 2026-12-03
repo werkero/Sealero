@@ -177,12 +177,6 @@ export interface AdminOverviewTrend {
   readonly days: readonly AdminOverviewTrendDay[];
 }
 
-/** One dumped table row: column name to its JSON value (dates as ISO 8601 strings). */
-export type DbDumpRow = Readonly<Record<string, string | number | boolean | null>>;
-
-/** All 18 tables by name, in dump order, each row already normalized for canonical JSON. */
-export type DbDumpTables = Readonly<Record<string, readonly DbDumpRow[]>>;
-
 export interface AdminConsoleReadStore {
   listAdminSettings(): Promise<Readonly<Record<string, string>>>;
   listAdminAuditLogs(query: AdminAuditQuery): Promise<AdminPage<AdminAuditEntry> | null>;

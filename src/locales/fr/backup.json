@@ -44,8 +44,11 @@
   "exportWrongPassword": "Le mot de passe principal est incorrect.",
   "plaintextButton": "Sauvegarde en clair",
   "plaintextConfirm": "Confirmer le téléchargement",
-  "plaintextDialogDescription": "Le fichier de sauvegarde en clair contient tous les mots de passe et autres données sensibles non chiffrés – toute personne possédant le fichier peut tout lire. Téléchargez-le uniquement sur un appareil de confiance et conservez-le en lieu sûr. Ne l’envoyez jamais par messagerie ou e-mail.",
+  "plaintextCsvLoss": "Le CSV n’inclut pas les TOTP, clés d’accès, codes de récupération ni phrases mnémoniques. Choisissez JSON pour une sauvegarde complète.",
+  "plaintextDialogDescription": "Le fichier de sauvegarde en clair contient tous les mots de passe et autres données sensibles non chiffrés – toute personne possédant le fichier peut tout lire. Téléchargez-le uniquement sur un appareil de confiance et conservez-le en lieu sûr. Ne l’envoyez jamais par messagerie ou e-mail. Vous devrez d’abord vérifier votre mot de passe principal.",
   "plaintextFailed": "Échec de la sauvegarde en clair. Veuillez réessayer.",
+  "plaintextFormat": "Sauvegarde en clair",
+  "plaintextFormatLabel": "Format d'export",
   "formatV3": "Format de sauvegarde chiffrée v3",
   "importFileModifiedAt": "Fichier modifié le {{date}}. Choisissez manuellement ; aucune ancienneté n’est déduite.",
   "importSave": "Enregistrer",
@@ -74,7 +77,7 @@
   "previewCount": "{{count}} entrées dans l’aperçu",
   "previewTitle": "Aperçu de l’importation",
   "providerV1": "Destination V1",
-  "restoreDescription": "Choisissez une sauvegarde chiffrée pour examiner son conteneur.",
+  "restoreDescription": "Choisissez une sauvegarde chiffrée pour vérifier sa structure, ou une sauvegarde en clair pour restaurer ses entrées.",
   "restoreTitle": "Restaurer une sauvegarde",
   "restoreUnavailable": "Restauration impossible : ce client ne dispose pas d’Argon2id, du déchiffrement DEK ni d’un adaptateur d’écriture.",
   "retentionLabel": "Conserver les plus récentes",
@@ -109,7 +112,8 @@
   },
   "errors": {
     "futureVersion": "Ce format de sauvegarde est plus récent que ceux pris en charge par ce client.",
-    "invalidContainer": "La structure du fichier de sauvegarde est invalide ou non prise en charge."
+    "invalidContainer": "La structure du fichier de sauvegarde est invalide ou non prise en charge.",
+    "invalidPlaintextBackup": "Le fichier de sauvegarde en clair est invalide."
   },
   "tooSoon": "Sauvegardé récemment",
   "webdavInsecureWarning": "Le HTTP en clair envoie votre mot de passe sans chiffrement. Réservez-le à un NAS local ou à une adresse de bouclage.",

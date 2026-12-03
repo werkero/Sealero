@@ -152,15 +152,30 @@ CREATE TABLE permissions (
     description TEXT
 );
 
--- Permission catalog (System Design v1.48 §3.1): 7 rows, idempotent.
+-- Permission catalog (System Design v1.48 §3.1): 22 rows, idempotent.
 INSERT INTO permissions (key, module, description) VALUES
     ('overview:read', 'overview', '看控制台总览与用户趋势'),
     ('users:read', 'users', '看用户列表与详情'),
-    ('users:manage', 'users', '停用/启用/删除用户、指定/取消管理员、吊销设备'),
-    ('settings:manage', 'settings', '看与改服务器设置'),
+    ('users:disable', 'users', '停用/启用用户'),
+    ('users:delete', 'users', '删除用户账号'),
+    ('users:revoke_devices', 'users', '吊销用户设备（全部与单个）'),
+    ('settings:read', 'settings', '看服务器设置'),
+    ('settings:manage', 'settings', '改服务器设置'),
     ('audit:read', 'audit', '看审计日志'),
-    ('roles:manage', 'roles', '增删改角色、改角色权限、指派/移除角色用户'),
-    ('dump:read', 'dump', '下载数据库密文 dump')
+    ('roles:read', 'roles', '看角色与权限目录'),
+    ('roles:create', 'roles', '新建角色'),
+    ('roles:edit', 'roles', '编辑角色（改名与权限）'),
+    ('roles:delete', 'roles', '删除角色'),
+    ('roles:assign', 'roles', '指派/移除角色用户、指定/取消管理员'),
+    ('announcements:read', 'announcements', '看公告列表与详情'),
+    ('announcements:create', 'announcements', '新建公告'),
+    ('announcements:edit', 'announcements', '编辑公告'),
+    ('announcements:publish', 'announcements', '发布、下线、归档公告'),
+    ('announcements:delete', 'announcements', '删除公告'),
+    ('security:read', 'security', '看安全中心'),
+    ('health:read', 'health', '看系统健康与任务'),
+    ('errors:read', 'errors', '看错误日志'),
+    ('errors:resolve', 'errors', '处理、重开错误日志')
 ON CONFLICT (key) DO NOTHING;
 
 -- role_permissions 角色权限关联表
@@ -172,7 +187,7 @@ CREATE TABLE role_permissions (
     PRIMARY KEY (role_id, permission_id)
 );
 
--- The admin role gets all 7 permissions (System Design v1.48 §3.1); the user
+-- The admin role gets all 22 permissions (System Design v1.48 §3.1); the user
 -- role gets none; super_admin is treated in code as having all permissions
 -- and is never granted through this table. Idempotent.
 INSERT INTO role_permissions (role_id, permission_id)

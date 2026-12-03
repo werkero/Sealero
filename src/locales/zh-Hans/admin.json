@@ -86,17 +86,6 @@
     "smtpFrom": "可选邮箱地址 · 1–255 个字符。",
     "semver": "可选语义版本号 · X.Y.Z。"
   },
-  "dump": {
-    "eyebrow": "数据库",
-    "title": "加密数据库 dump",
-    "passwordLabel": "重新输入账号登录密码",
-    "download": "下载加密 dump",
-    "loginPasswordNote": "登录密码仅用于验证本次下载，绝不会被保存。此处不接受主密码。",
-    "downloading": "正在准备下载…",
-    "downloaded": "已下载加密数据库导出：{{filename}}",
-    "failed": "下载失败。",
-    "wrongPassword": "登录密码不正确。"
-  },
   "audit": {
     "title": "审计日志",
     "actorFilter": "操作人用户 ID",
@@ -134,8 +123,8 @@
       "role_assign": "指派角色",
       "role_remove": "移除角色",
       "account": {
-        "self_delete": "删除自己的账号",
-        "self_delete_denied": "删除自己的账号（被拒绝）"
+        "self_delete": "注销账号",
+        "self_delete_denied": "注销账号（被拒绝）"
       },
       "db_dump": "导出数据库",
       "device_revoke_all": "吊销全部设备",
@@ -288,16 +277,34 @@
       "settings": "系统设置",
       "audit": "审计日志",
       "roles": "角色管理",
-      "dump": "数据库备份"
+      "announcements": "公告管理",
+      "security": "安全中心",
+      "health": "系统健康",
+      "errors": "错误日志"
     },
     "descriptions": {
       "overviewRead": "查看控制台总览与用户趋势",
       "usersRead": "查看用户列表与详情",
-      "usersManage": "停用、启用、删除用户，指定、取消管理员，吊销设备",
+      "usersDisable": "停用、启用用户",
+      "usersDelete": "删除用户账号",
+      "usersRevokeDevices": "吊销用户设备（全部与单个）",
+      "settingsRead": "查看系统设置",
       "settingsManage": "查看与修改系统设置",
       "auditRead": "查看审计日志",
-      "rolesManage": "增删改角色，修改角色权限，指派、移除角色用户",
-      "dumpRead": "下载数据库密文备份"
+      "rolesRead": "查看角色与权限目录",
+      "rolesCreate": "新建角色",
+      "rolesEdit": "编辑角色（改名与权限）",
+      "rolesDelete": "删除角色",
+      "rolesAssign": "指派、移除角色用户，指定、取消管理员",
+      "announcementsRead": "查看公告列表与详情",
+      "announcementsCreate": "新建公告",
+      "announcementsEdit": "编辑公告",
+      "announcementsPublish": "发布、下线、归档公告",
+      "announcementsDelete": "删除公告",
+      "securityRead": "查看安全中心",
+      "healthRead": "查看系统健康与任务",
+      "errorsRead": "查看错误日志",
+      "errorsResolve": "处理、重开错误日志"
     }
   },
   "pagination": {

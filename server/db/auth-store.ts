@@ -95,8 +95,6 @@ import type {
   AdminSecurityTrend,
   AdminSecurityTrendDay,
   AdminSettingKey,
-  DbDumpRow,
-  DbDumpTables,
 } from '../admin/types.js';
 import { ADMIN_SETTING_KEYS } from '../admin/types.js';
 import type {
@@ -591,50 +589,6 @@ function adminInteger(value: string | number | bigint): number {
   return parsed;
 }
 
-/**
- * The 21 tables of the encrypted database dump (System Design §5.2), in dump
- * order, with the primary-key ordering that keeps every dump deterministic.
- */
-const DB_DUMP_TABLES: readonly { readonly name: string; readonly orderBy: string }[] = [
-  { name: 'users', orderBy: 'id' },
-  { name: 'devices', orderBy: 'id' },
-  { name: 'vault_items', orderBy: 'id' },
-  { name: 'refresh_tokens', orderBy: 'id' },
-  { name: 'auth_codes', orderBy: 'id' },
-  { name: 'server_settings', orderBy: 'key' },
-  { name: 'roles', orderBy: 'id' },
-  { name: 'user_roles', orderBy: 'user_id, role_id' },
-  { name: 'permissions', orderBy: 'key' },
-  { name: 'role_permissions', orderBy: 'role_id, permission_id' },
-  { name: 'audit_logs', orderBy: 'id' },
-  { name: 'login_logs', orderBy: 'id' },
-  { name: 'rate_limits', orderBy: 'id' },
-  { name: 'user_consents', orderBy: 'id' },
-  { name: 'oauth_authorizations', orderBy: 'id' },
-  { name: 'dek_wrappings', orderBy: 'id' },
-  { name: 'oauth_auth_codes', orderBy: 'id' },
-  { name: 'mcp_confirmations', orderBy: 'id' },
-  { name: 'user_preferences', orderBy: 'user_id' },
-  { name: 'job_runs', orderBy: 'started_at, id' },
-  { name: 'error_logs', orderBy: 'last_seen_at, id' },
-  { name: 'announcements', orderBy: 'created_at, id' },
-  { name: 'announcement_reads', orderBy: 'announcement_id, user_id' },
-];
-
-/** Normalizes one raw row for canonical JSON: dates become ISO 8601 strings. */
-function normalizeDbDumpRow(row: Record<string, unknown>): DbDumpRow {
-  const normalized: Record<string, string | number | boolean | null> = {};
-  for (const [key, value] of Object.entries(row)) {
-    if (value === null || value === undefined) normalized[key] = null;
-    else if (value instanceof Date) normalized[key] = value.toISOString();
-    else if (typeof value === 'bigint') normalized[key] = value.toString();
-    else if (value instanceof Uint8Array) normalized[key] = Buffer.from(value).toString('base64');
-    else if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') normalized[key] = value;
-    else normalized[key] = String(value);
-  }
-  return normalized;
-}
-
 function mapDeviceListItem(row: DeviceListRow): DeviceListItem {
   if (Number.isNaN(Date.parse(row.created_at))) throw new Error('Database returned an invalid device timestamp.');
   return {
@@ -905,11 +859,26 @@ class SqlAuthTransaction implements AuthTransaction {
       `INSERT INTO permissions (key, module, description) VALUES
          ('overview:read', 'overview', '看控制台总览与用户趋势'),
          ('users:read', 'users', '看用户列表与详情'),
-         ('users:manage', 'users', '停用/启用/删除用户、指定/取消管理员、吊销设备'),
-         ('settings:manage', 'settings', '看与改服务器设置'),
+         ('users:disable', 'users', '停用/启用用户'),
+         ('users:delete', 'users', '删除用户账号'),
+         ('users:revoke_devices', 'users', '吊销用户设备（全部与单个）'),
+         ('settings:read', 'settings', '看服务器设置'),
+         ('settings:manage', 'settings', '改服务器设置'),
          ('audit:read', 'audit', '看审计日志'),
-         ('roles:manage', 'roles', '增删改角色、改角色权限、指派/移除角色用户'),
-         ('dump:read', 'dump', '下载数据库密文 dump')
+         ('roles:read', 'roles', '看角色与权限目录'),
+         ('roles:create', 'roles', '新建角色'),
+         ('roles:edit', 'roles', '编辑角色（改名与权限）'),
+         ('roles:delete', 'roles', '删除角色'),
+         ('roles:assign', 'roles', '指派/移除角色用户、指定/取消管理员'),
+         ('announcements:read', 'announcements', '看公告列表与详情'),
+         ('announcements:create', 'announcements', '新建公告'),
+         ('announcements:edit', 'announcements', '编辑公告'),
+         ('announcements:publish', 'announcements', '发布、下线、归档公告'),
+         ('announcements:delete', 'announcements', '删除公告'),
+         ('security:read', 'security', '看安全中心'),
+         ('health:read', 'health', '看系统健康与任务'),
+         ('errors:read', 'errors', '看错误日志'),
+         ('errors:resolve', 'errors', '处理、重开错误日志')
        ON CONFLICT (key) DO NOTHING`,
     );
     await this.connection.query(
@@ -1149,17 +1118,6 @@ class SqlAuthTransaction implements AuthTransaction {
        WHERE user_id = $1 AND revoked_at IS NULL
        RETURNING id`, [userId, revokedAt]);
     return result.rows.length;
-  }
-
-  async readDbDumpTables(): Promise<DbDumpTables> {
-    const tables: Record<string, readonly DbDumpRow[]> = {};
-    for (const table of DB_DUMP_TABLES) {
-      const result = await this.connection.query<Record<string, unknown>>(
-        `SELECT * FROM ${table.name} ORDER BY ${table.orderBy}`,
-      );
-      tables[table.name] = result.rows.map(normalizeDbDumpRow);
-    }
-    return tables;
   }
 
   async revokeAllUnrevokedRefreshTokens(userId: string, revokedAt: Date): Promise<void> {

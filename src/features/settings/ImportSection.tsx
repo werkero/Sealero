@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { VaultItem, VaultItemInput, VaultListItem } from '../../client/contracts'
 import { getImportFileModifiedAt, parseImportText, type ImportedVaultEntry, type ParsedImportFile } from './backup-local'
@@ -33,6 +33,8 @@ function importErrorTranslationKey(code: string): string {
     bitwarden_json_invalid: 'errors.invalidBitwarden',
     bitwarden_encrypted_export: 'errors.encryptedBitwarden',
     import_unsupported_file: 'errors.unsupportedFile',
+    plaintext_backup_invalid: 'errors.invalidPlaintextBackup',
+    plaintext_backup_future_version: 'errors.futureVersion',
   }
   return known[code] ?? 'errors.parseFailed'
 }
@@ -48,6 +50,10 @@ function toVaultItemInput(entry: ImportedVaultEntry): VaultItemInput {
     tags: entry.tags,
     favorite: entry.favorite,
     icon: entry.name.slice(0, 1) || '',
+    ...(entry.totpSecret ? { totpSecret: entry.totpSecret } : {}),
+    ...(entry.passkey ? { passkey: entry.passkey } : {}),
+    ...(entry.recoveryCodes?.length ? { recoveryCodes: entry.recoveryCodes } : {}),
+    ...(entry.mnemonic?.length ? { mnemonic: entry.mnemonic } : {}),
   }
 }
 
@@ -56,13 +62,16 @@ function toVaultItemInput(entry: ImportedVaultEntry): VaultItemInput {
  * into the vault (local parse, duplicate preview, per-row choice). Moved here
  * from the standalone /import page (Tai 2026-12-02: merge import into backup).
  */
-export function ImportSection({ items, loadItem, onCreateItem, onUpdateItem }: {
+export function ImportSection({ items, loadItem, onCreateItem, onUpdateItem, externalImport, onExternalImportConsumed }: {
   items: VaultListItem[]
   /** Loads a full decrypted item (used to compare imported entries against existing ones). */
   loadItem: (itemId: string) => Promise<VaultItem>
   /** Creates an item without navigating (unlike the vault list's create, which opens the new item). */
   onCreateItem: (input: VaultItemInput) => Promise<VaultItem | null>
   onUpdateItem: (itemId: string, input: VaultItemInput) => Promise<VaultItem | null>
+  /** A parsed file handed in from the restore card (plaintext backup); consumed once, keyed by nonce. */
+  externalImport?: { nonce: number; fileName: string; modifiedAt: string | null; parsed: ParsedImportFile } | null
+  onExternalImportConsumed?: () => void
 }) {
   const { t, i18n: activeI18n } = useTranslation(['settings', 'backup', 'vault', 'common'])
   const [selectedFileName, setSelectedFileName] = useState('')
@@ -116,6 +125,25 @@ export function ImportSection({ items, loadItem, onCreateItem, onUpdateItem }: {
     }
   }, [items, loadItem])
 
+  const externalImportNonceRef = useRef(0)
+  useEffect(() => {
+    if (!externalImport || externalImport.nonce === externalImportNonceRef.current) return
+    externalImportNonceRef.current = externalImport.nonce
+    const run = async () => {
+      clearImportPreview()
+      setSelectedFileName(externalImport.fileName)
+      setSourceFileModifiedAt(externalImport.modifiedAt)
+      setParsedImport(externalImport.parsed)
+      if (externalImport.parsed.rows.length === 0) {
+        setImportError('errors.noLoginRows')
+      } else {
+        await buildPreview(externalImport.parsed)
+      }
+      onExternalImportConsumed?.()
+    }
+    void run()
+  }, [externalImport, buildPreview, clearImportPreview, onExternalImportConsumed])
+
   const parseSelectedFile = useCallback(async (file: File) => {
     clearImportPreview()
     setSelectedFileName(file.name)
@@ -163,10 +191,10 @@ export function ImportSection({ items, loadItem, onCreateItem, onUpdateItem }: {
             ...toVaultItemInput(row.entry),
             name: row.entry.name || existing?.name || '',
             icon: existing?.icon ?? (row.entry.name.slice(0, 1) || ''),
-            totpSecret: existing?.totpSecret,
-            passkey: existing?.passkey,
-            recoveryCodes: existing?.recoveryCodes,
-            mnemonic: existing?.mnemonic,
+            totpSecret: row.entry.totpSecret ?? existing?.totpSecret,
+            passkey: row.entry.passkey ?? existing?.passkey,
+            recoveryCodes: row.entry.recoveryCodes ?? existing?.recoveryCodes,
+            mnemonic: row.entry.mnemonic ?? existing?.mnemonic,
           }
           const updated = await onUpdateItem(row.matchedId, input)
           if (updated) imported += 1
@@ -219,8 +247,8 @@ export function ImportSection({ items, loadItem, onCreateItem, onUpdateItem }: {
             <DialogTitle>{t('backup:previewTitle')}</DialogTitle>
             <DialogDescription>{t('backup:previewCount', { count: importPreview?.length ?? 0 })}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
-            <div className="flex items-start justify-between gap-3"><div><p className="text-xs leading-relaxed text-muted-foreground">{sourceFileModifiedAt ? t('backup:importFileModifiedAt', { date: new Intl.DateTimeFormat(activeI18n.resolvedLanguage ?? 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(sourceFileModifiedAt)) }) : t('backup:importFileTimeUnknown')}</p><p className="text-xs leading-relaxed text-muted-foreground">{t('backup:passwordsMasked')} {t('backup:sourceFileReminder')}</p></div><Badge variant="secondary">{parsedImport?.format === 'csv' ? t('backup:csvFormat') : t('backup:bitwardenFormat')}</Badge></div>
+          <div className="min-w-0 space-y-4">
+            <div className="flex items-start justify-between gap-3"><div><p className="text-xs leading-relaxed text-muted-foreground">{sourceFileModifiedAt ? t('backup:importFileModifiedAt', { date: new Intl.DateTimeFormat(activeI18n.resolvedLanguage ?? 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(sourceFileModifiedAt)) }) : t('backup:importFileTimeUnknown')}</p><p className="text-xs leading-relaxed text-muted-foreground">{t('backup:passwordsMasked')} {t('backup:sourceFileReminder')}</p></div><Badge variant="secondary">{parsedImport?.format === 'csv' ? t('backup:csvFormat') : parsedImport?.format === 'plaintext-backup' ? t('backup:plaintextFormat') : t('backup:bitwardenFormat')}</Badge></div>
             {importPreview ? (
               <>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"><span>{t('backup:summaryNew', { count: importCounts.new })}</span><span>{t('backup:summarySame', { count: importPreview.filter((row) => row.kind === 'same').length })}</span><span>{t('backup:summaryChanged', { count: importCounts.changed })}</span><span>{t('backup:summarySkipped', { count: importCounts.skipped })}</span></div>

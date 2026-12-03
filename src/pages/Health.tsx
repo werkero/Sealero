@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { CheckCircle2, Clock, Database, HardDrive, Mail, Server, XCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -16,11 +16,9 @@ import type {
   AdminHealthComponent,
   AdminHealthComponentName,
   AdminHealthComponentStatus,
-  AdminHealthResponse,
-  AdminJob,
   AdminJobRun,
-  AdminJobRunsResponse,
 } from '../features/admin/contract'
+import { useHealth, useJobRuns, useJobs } from '../features/admin/queries'
 import { TablePagination } from '../features/admin/table-pagination'
 
 type AdminTFunction = TFunction<'admin', undefined>
@@ -73,86 +71,33 @@ function statusBorderClass(status: AdminHealthComponentStatus): string {
 export function Health({ adminClient }: { adminClient: AdminClient }) {
   const { t } = useTranslation('admin')
 
-  const [health, setHealth] = useState<AdminHealthResponse | null>(null)
-  const [healthError, setHealthError] = useState('')
-  const [healthLoading, setHealthLoading] = useState(true)
-
-  const [jobs, setJobs] = useState<readonly AdminJob[]>([])
-  const [jobsError, setJobsError] = useState('')
-  const [jobsLoading, setJobsLoading] = useState(true)
-
   const [selectedJob, setSelectedJob] = useState<string | null>(null)
-  const [runs, setRuns] = useState<AdminJobRunsResponse | null>(null)
-  const [runsError, setRunsError] = useState('')
-  const [runsLoading, setRunsLoading] = useState(false)
   const [runsPage, setRunsPage] = useState(1)
   const [runsCursorStack, setRunsCursorStack] = useState<readonly (string | null)[]>([null])
 
-  const loadHealth = useCallback(async (signal: AbortSignal) => {
-    setHealthLoading(true)
-    try {
-      setHealth(await adminClient.getHealth(signal))
-      setHealthError('')
-    } catch (error) {
-      if (!(error instanceof Error && error.name === 'AbortError')) setHealthError(loadErrorText(error, t))
-    } finally {
-      setHealthLoading(false)
-    }
-  }, [adminClient, t])
+  const { data: health, isLoading: healthLoading, error: healthQueryError } = useHealth(adminClient)
+  const healthError = healthQueryError === null ? '' : loadErrorText(healthQueryError, t)
 
-  const loadJobs = useCallback(async (signal: AbortSignal) => {
-    setJobsLoading(true)
-    try {
-      const data = await adminClient.listJobs(signal)
-      setJobs(data.jobs)
-      setJobsError('')
-    } catch (error) {
-      if (!(error instanceof Error && error.name === 'AbortError')) setJobsError(loadErrorText(error, t))
-    } finally {
-      setJobsLoading(false)
-    }
-  }, [adminClient, t])
+  const { data: jobsResponse, isLoading: jobsLoading, error: jobsQueryError } = useJobs(adminClient)
+  const jobs = jobsResponse?.jobs ?? []
+  const jobsError = jobsQueryError === null ? '' : loadErrorText(jobsQueryError, t)
 
-  const loadRuns = useCallback(async (
-    jobName: string,
-    cursor: string | null,
-    signal: AbortSignal,
-  ) => {
-    setRunsLoading(true)
-    try {
-      const query: AdminJobRunListQuery = { cursor, limit: 100 }
-      const page = await adminClient.listJobRuns(jobName, query, signal)
-      setRuns(page)
-      setRunsError('')
-    } catch (error) {
-      if (!(error instanceof Error && error.name === 'AbortError')) setRunsError(loadErrorText(error, t))
-    } finally {
-      setRunsLoading(false)
-    }
-  }, [adminClient, t])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void loadHealth(controller.signal)
-    void loadJobs(controller.signal)
-    return () => { controller.abort() }
-  }, [loadHealth, loadJobs])
-
-  useEffect(() => {
-    if (selectedJob === null) return
-    const controller = new AbortController()
-    void loadRuns(selectedJob, runsCursorStack[runsPage - 1] ?? null, controller.signal)
-    return () => { controller.abort() }
-  }, [selectedJob, runsPage, runsCursorStack, loadRuns])
+  // The runs query is memoised so the query key is stable across renders;
+  // each job/page combination is cached separately.
+  const runsQuery = useMemo<AdminJobRunListQuery>(() => ({
+    cursor: runsCursorStack[runsPage - 1] ?? null,
+    limit: 100,
+  }), [runsCursorStack, runsPage])
+  const { data: runs, isLoading: runsLoading, error: runsQueryError } = useJobRuns(adminClient, selectedJob, runsQuery)
+  const runsError = runsQueryError === null ? '' : loadErrorText(runsQueryError, t)
 
   const selectJob = (jobName: string) => {
     setSelectedJob(jobName)
     setRunsPage(1)
     setRunsCursorStack([null])
-    setRuns(null)
   }
 
-  const overallIcon = health === null
+  const overallIcon = health === undefined
     ? Clock
     : health.status === 'ok' ? CheckCircle2 : health.status === 'down' ? XCircle : Clock
   const OverallIcon = overallIcon
@@ -164,7 +109,7 @@ export function Health({ adminClient }: { adminClient: AdminClient }) {
       )}
       {healthLoading ? (
         <p className="text-sm text-muted-foreground">{t('loading')}</p>
-      ) : health !== null && (
+      ) : health !== undefined && (
         <Alert variant={health.status === 'ok' ? 'default' : 'destructive'}>
           <OverallIcon className="size-4" />
           <AlertDescription>
@@ -179,7 +124,7 @@ export function Health({ adminClient }: { adminClient: AdminClient }) {
         </Alert>
       )}
 
-      {health !== null && (
+      {health !== undefined && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {health.components.map((component: AdminHealthComponent) => {
             const Icon = componentIcon[component.name]
@@ -280,9 +225,9 @@ export function Health({ adminClient }: { adminClient: AdminClient }) {
                   <Alert variant="destructive"><AlertDescription>{runsError}</AlertDescription></Alert>
                 </div>
               )}
-              {runsLoading && runs === null ? (
+              {runsLoading && runs === undefined ? (
                 <p className="px-6 pb-6 text-sm text-muted-foreground">{t('loading')}</p>
-              ) : runs === null || runs.items.length === 0 ? (
+              ) : runs === undefined || runs.items.length === 0 ? (
                 <p className="px-6 pb-6 text-sm text-muted-foreground">{t('health.runsNoRows')}</p>
               ) : (
                 <Table>
@@ -315,7 +260,7 @@ export function Health({ adminClient }: { adminClient: AdminClient }) {
             </CardContent>
           </Card>
           <TablePagination
-            totalText={runs === null ? null : t('health.runsTotal', { count: runs.total_count })}
+            totalText={runs === undefined ? null : t('health.runsTotal', { count: runs.total_count })}
             page={runsPage}
             hasMore={runs?.has_more ?? false}
             hasPrevious={runsPage > 1}

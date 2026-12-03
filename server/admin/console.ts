@@ -32,34 +32,6 @@ function requestIp(headers: Headers): string | null {
   return first ? first.slice(0, 128) : null;
 }
 
-function requestMetadata(context: Context<AuthenticatedEnvironment>) {
-  return {
-    ipAddress: requestIp(context.req.raw.headers),
-    userAgent: context.req.header('user-agent') ?? null,
-  };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-async function readLoginPassword(context: Context<AuthenticatedEnvironment>): Promise<string> {
-  let body: unknown;
-  try {
-    body = await context.req.json();
-  } catch {
-    throw new ApiError(400, 'invalid_request', 'The db-dump request body must be valid JSON.');
-  }
-  if (
-    !isRecord(body) ||
-    Object.keys(body).some((key) => key !== 'login_password') ||
-    typeof body['login_password'] !== 'string'
-  ) {
-    throw new ApiError(400, 'invalid_request', 'The db-dump request must include only login_password.');
-  }
-  return body['login_password'];
-}
-
 export function queryUuid(context: Context<AuthenticatedEnvironment>, name: string): string | null {
   const value = context.req.query(name);
   if (value === undefined) return null;
@@ -149,33 +121,8 @@ export function createAdminConsoleRoutes(
     return context.json(await service.getOverviewTrend(queryDays(context)));
   });
 
-  routes.post('/db-dump', async (context) => {
-    await requirePermission(store, context, 'dump:read');
-    const loginPassword = await readLoginPassword(context);
-    const dump = await service.createDbDump(context.get('auth').sub, loginPassword, requestMetadata(context));
-    const header = new TextEncoder().encode(`${dump.headerLine}\n`);
-    const chunks: Uint8Array[] = [header];
-    const chunkSize = 64 * 1024;
-    for (let offset = 0; offset < dump.ciphertext.length; offset += chunkSize) {
-      chunks.push(dump.ciphertext.subarray(offset, Math.min(offset + chunkSize, dump.ciphertext.length)));
-    }
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        for (const chunk of chunks) controller.enqueue(chunk);
-        controller.close();
-      },
-    });
-    return new Response(stream, {
-      status: 200,
-      headers: {
-        'content-type': 'application/octet-stream',
-        'content-disposition': `attachment; filename="${dump.filename}"`,
-      },
-    });
-  });
-
   routes.get('/settings', async (context) => {
-    await requirePermission(store, context, 'settings:manage');
+    await requirePermission(store, context, 'settings:read');
     return context.json(await service.getSettings());
   });
 

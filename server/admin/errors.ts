@@ -153,7 +153,7 @@ export function createAdminErrorRoutes(
 
   routes.get('/errors', async (context) => {
     requireHttps(context, allowInsecureHttp);
-    await requirePermission(store, context, 'audit:read');
+    await requirePermission(store, context, 'errors:read');
     const search = context.req.query('search');
     const page = await service.listErrorLogs({
       status: parseErrorStatus(context.req.query('status')),
@@ -168,7 +168,7 @@ export function createAdminErrorRoutes(
 
   routes.get('/errors/:id', async (context) => {
     requireHttps(context, allowInsecureHttp);
-    await requirePermission(store, context, 'audit:read');
+    await requirePermission(store, context, 'errors:read');
     const error = await service.getErrorLog(context.req.param('id'));
     if (error === null) throw new ApiError(404, 'error_log_not_found', 'The error log does not exist.');
     return context.json({ error });
@@ -176,7 +176,7 @@ export function createAdminErrorRoutes(
 
   routes.post('/errors/:id/resolve', async (context) => {
     requireHttps(context, allowInsecureHttp);
-    await requirePermission(store, context, 'settings:manage');
+    await requirePermission(store, context, 'errors:resolve');
     const error = await service.resolveErrorLog(context.req.param('id'), context.get('auth').sub);
     if (error === null) throw new ApiError(404, 'error_log_not_found', 'The error log does not exist.');
     return context.json({ error });
@@ -184,7 +184,7 @@ export function createAdminErrorRoutes(
 
   routes.post('/errors/:id/reopen', async (context) => {
     requireHttps(context, allowInsecureHttp);
-    await requirePermission(store, context, 'settings:manage');
+    await requirePermission(store, context, 'errors:resolve');
     const error = await service.reopenErrorLog(context.req.param('id'));
     if (error === null) throw new ApiError(404, 'error_log_not_found', 'The error log does not exist.');
     return context.json({ error });

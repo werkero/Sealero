@@ -44,8 +44,11 @@
   "exportWrongPassword": "主密码不正确。",
   "plaintextButton": "明文备份",
   "plaintextConfirm": "确认下载",
-  "plaintextDialogDescription": "明文备份文件包含所有密码等敏感信息（未加密），拿到文件的人可以直接读取全部内容。请只在自己信任的设备上下载，并妥善保管，不要通过聊天、邮件等方式发送给他人。",
+  "plaintextCsvLoss": "CSV 不含 TOTP、passkey、恢复码与助记词，如需完整备份请选 JSON。",
+  "plaintextDialogDescription": "明文备份文件包含所有密码等敏感信息（未加密），拿到文件的人可以直接读取全部内容。请只在自己信任的设备上下载，并妥善保管，不要通过聊天、邮件等方式发送给他人。下载前需要验证主密码。",
   "plaintextFailed": "明文备份失败，请重试。",
+  "plaintextFormat": "明文备份",
+  "plaintextFormatLabel": "导出格式",
   "formatV3": "加密备份格式 v3",
   "importFileModifiedAt": "导入文件修改于 {{date}}。请手动选择，系统不会猜测新旧。",
   "importSave": "保存",
@@ -74,7 +77,7 @@
   "previewCount": "预览中有 {{count}} 个条目",
   "previewTitle": "导入预览",
   "providerV1": "V1 备份目的地",
-  "restoreDescription": "选择加密备份以检查其容器结构。",
+  "restoreDescription": "选择加密备份检查结构，或选择明文备份恢复条目。",
   "restoreTitle": "恢复备份",
   "restoreUnavailable": "此客户端尚无 Argon2id、DEK 解密或保险库写入适配器，无法恢复。",
   "retentionLabel": "保留最新",
@@ -109,7 +112,8 @@
   },
   "errors": {
     "futureVersion": "此备份格式比当前客户端支持的版本更新。",
-    "invalidContainer": "备份文件结构无效或不受支持。"
+    "invalidContainer": "备份文件结构无效或不受支持。",
+    "invalidPlaintextBackup": "明文备份文件结构无效。"
   },
   "tooSoon": "最近已备份",
   "webdavInsecureWarning": "明文 HTTP 会以未加密方式发送密码，仅限局域网 NAS 或本机地址使用。",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Smartphone } from 'lucide-react'
 import {
@@ -14,7 +14,8 @@ import {
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent } from '../components/ui/card'
-import type { DeviceListItem, VaultClient } from '../client/contracts'
+import type { VaultClient } from '../client/contracts'
+import { useDevices, useRevokeDevice } from '../features/vault/queries'
 
 function formatDateTime(value: string | null, language: string): string {
   if (!value) return ''
@@ -23,38 +24,24 @@ function formatDateTime(value: string | null, language: string): string {
 
 export function DevicesPage({ vaultClient }: { vaultClient: VaultClient }) {
   const { t, i18n } = useTranslation(['settings', 'common'])
-  const [devices, setDevices] = useState<DeviceListItem[] | null>(null)
-  const [loadError, setLoadError] = useState(false)
   const [confirmId, setConfirmId] = useState<string | null>(null)
-  const [revoking, setRevoking] = useState(false)
   const [revokeError, setRevokeError] = useState(false)
   const currentDeviceId = vaultClient.getCurrentDeviceId()
 
-  const load = useCallback(async () => {
-    setLoadError(false)
-    try {
-      setDevices(await vaultClient.listDevices())
-    } catch {
-      setLoadError(true)
-    }
-  }, [vaultClient])
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const { data: devices, isLoading, error: queryError, refetch } = useDevices(vaultClient)
+  const loadError = queryError !== null
+  const revokeMutation = useRevokeDevice(vaultClient)
+  const revoking = revokeMutation.isPending
 
   const confirmRevoke = async () => {
     if (!confirmId) return
-    setRevoking(true)
     setRevokeError(false)
     try {
-      await vaultClient.revokeDevice(confirmId)
+      await revokeMutation.mutateAsync(confirmId)
       setConfirmId(null)
-      await load()
+      // The mutation invalidates the devices cache, so the list refetches.
     } catch {
       setRevokeError(true)
-    } finally {
-      setRevoking(false)
     }
   }
 
@@ -66,10 +53,10 @@ export function DevicesPage({ vaultClient }: { vaultClient: VaultClient }) {
         <Card>
           <CardContent className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-destructive" role="alert">{t('settings:devices.loadFailed')}</p>
-            <Button variant="outline" type="button" onClick={() => void load()}>{t('settings:devices.retry')}</Button>
+            <Button variant="outline" type="button" onClick={() => void refetch()}>{t('settings:devices.retry')}</Button>
           </CardContent>
         </Card>
-      ) : devices === null ? (
+      ) : isLoading || devices === undefined ? (
         <p className="text-sm text-muted-foreground">{t('settings:devices.loading')}</p>
       ) : devices.length === 0 ? (
         <Card>

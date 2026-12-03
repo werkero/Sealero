@@ -41,7 +41,6 @@ import type { AdminRoleStore } from '../admin/types.js';
 import { createAdminConsoleRoutes } from '../admin/console.js';
 import { AdminRoleService } from '../admin/admin-role-service.js';
 import { createAdminRoleRoutes } from '../admin/roles.js';
-import { parseDbDumpKey } from '../admin/db-dump.js';
 import { createConsentRoutes } from '../routes/consent.js';
 import type { PrivacyConsentStore } from './consent-types.js';
 import type { DeviceListStore } from '../devices/types.js';
@@ -71,13 +70,6 @@ export interface AuthenticatedAppDependencies {
   readonly siteOrigin?: string;
   /** Must be used only by a server bound to loopback and never enabled in deployment. */
   readonly allowInsecureHttp?: boolean;
-  /**
-   * AES-256-GCM key for the encrypted database dump (System Design §5.2).
-   * Required in deployment (validated at startup by
-   * createConfiguredAuthenticatedApp); when absent, POST /v1/admin/db-dump
-   * fails closed with 503.
-   */
-  readonly dbDumpKey?: Buffer;
   /** Business routes mounted behind the per-request account/device status check. */
   readonly protectedRoutes?: Hono<AuthenticatedEnvironment>;
 }
@@ -99,9 +91,8 @@ export function createConfiguredAuthenticatedApp(
   if (typeof authCodeHmacSecret !== 'string' || Buffer.byteLength(authCodeHmacSecret, 'utf8') < 32) {
     throw new Error('AUTH_CODE_HMAC_SECRET must contain at least 32 UTF-8 bytes for authentication startup.');
   }
-  const dbDumpKey = parseDbDumpKey(env.DB_DUMP_KEY);
   const policyVersion = loadReleaseManifest().policy_version;
-  return createAuthenticatedApp(config, { ...dependencies, jwtKeys, authCodeHmacSecret, dbDumpKey, policyVersion }, logger);
+  return createAuthenticatedApp(config, { ...dependencies, jwtKeys, authCodeHmacSecret, policyVersion }, logger);
 }
 
 /** Builds the auth-enabled app; key loading/validation must finish before this factory is called. */
@@ -126,10 +117,7 @@ export function createAuthenticatedApp(
       ...dependencies.serviceOptions,
     },
   );
-  const adminConsoleService = new AdminConsoleService(dependencies.store, config, dependencies.serviceOptions?.now, {
-    authService: service,
-    dbDumpKey: dependencies.dbDumpKey,
-  });
+  const adminConsoleService = new AdminConsoleService(dependencies.store, config, dependencies.serviceOptions?.now);
   const routes = createHealthRoutes(config, () => adminConsoleService.getHealthSettings(), policyVersion);
   routes.route('/auth', createAuthRoutes(service, {
     siteOrigin: dependencies.siteOrigin ?? dependencies.jwtKeys.issuer,

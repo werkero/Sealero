@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { VaultClient } from '../client/contracts'
 import type { NotificationPreferencesInput } from '../client/types'
+import { useUpdateNotificationPreferences, useUserPreferences } from '../features/vault/queries'
 import { Alert, AlertDescription } from '../components/ui/alert'
 import { Card, CardContent } from '../components/ui/card'
 import { Switch } from '../components/ui/switch'
@@ -24,29 +25,27 @@ const LEVEL_ROWS: readonly { key: NotificationKey; label: string }[] = [
 export function NotificationsPage({ vaultClient }: { vaultClient: VaultClient }) {
   const { t } = useTranslation('settings')
   const [preferences, setPreferences] = useState<NotificationPreferencesInput | null>(null)
-  const [loadError, setLoadError] = useState(false)
   const [saveError, setSaveError] = useState(false)
-  const [saving, setSaving] = useState(false)
 
-  const load = useCallback(async () => {
-    setLoadError(false)
-    try {
-      const current = await vaultClient.getUserPreferences()
-      setPreferences({
-        notify_announcements: current.notify_announcements,
-        notify_info: current.notify_info,
-        notify_warning: current.notify_warning,
-        notify_maintenance: current.notify_maintenance,
-        notify_email: current.notify_email,
-      })
-    } catch {
-      setLoadError(true)
-    }
-  }, [vaultClient])
+  const { data: preferencesData, isLoading, error: queryError } = useUserPreferences(vaultClient)
+  const loadError = queryError !== null
+  const updateMutation = useUpdateNotificationPreferences(vaultClient)
+  const saving = updateMutation.isPending
 
+  // The toggles edit a local draft, initialized once from the cached
+  // preferences, so a background refetch never clobbers a mid-toggle edit.
+  const loadedRef = useRef(false)
   useEffect(() => {
-    void load()
-  }, [load])
+    if (preferencesData === undefined || loadedRef.current) return
+    loadedRef.current = true
+    setPreferences({
+      notify_announcements: preferencesData.notify_announcements,
+      notify_info: preferencesData.notify_info,
+      notify_warning: preferencesData.notify_warning,
+      notify_maintenance: preferencesData.notify_maintenance,
+      notify_email: preferencesData.notify_email,
+    })
+  }, [preferencesData])
 
   const toggle = async (key: NotificationKey, checked: boolean) => {
     if (preferences === null || saving) return
@@ -55,14 +54,13 @@ export function NotificationsPage({ vaultClient }: { vaultClient: VaultClient })
     // on restores the previously saved level flags (they were never cleared).
     setPreferences(next)
     setSaveError(false)
-    setSaving(true)
     try {
-      await vaultClient.updateNotificationPreferences(next)
+      await updateMutation.mutateAsync(next)
+      // The mutation invalidates the preferences cache, so the next render
+      // refetches; the local draft already matches the saved value.
     } catch {
       setPreferences(preferences)
       setSaveError(true)
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -70,7 +68,7 @@ export function NotificationsPage({ vaultClient }: { vaultClient: VaultClient })
     <div className="w-full space-y-4 p-8 max-[760px]:p-4">
       {loadError ? (
         <Alert variant="destructive"><AlertDescription>{t('settings:notificationsLoadFailed')}</AlertDescription></Alert>
-      ) : preferences === null ? (
+      ) : isLoading || preferences === null ? (
         <p className="text-sm text-muted-foreground">{t('settings:notificationsLoading')}</p>
       ) : (
         <>

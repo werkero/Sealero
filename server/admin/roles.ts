@@ -98,12 +98,12 @@ export function createAdminRoleRoutes(
   });
 
   routes.get('/roles', async (context) => {
-    await requirePermission(store, context, 'roles:manage');
+    await requirePermission(store, context, 'roles:read');
     return context.json({ roles: await service.listRoles() });
   });
 
   routes.get('/permissions', async (context) => {
-    await requirePermission(store, context, 'roles:manage');
+    await requirePermission(store, context, 'roles:read');
     return context.json({ permissions: await service.listPermissions() });
   });
 
@@ -112,27 +112,27 @@ export function createAdminRoleRoutes(
   });
 
   routes.post('/roles', async (context) => {
-    await requirePermission(store, context, 'roles:manage');
+    await requirePermission(store, context, 'roles:create');
     const role = await service.createRole(context.get('auth').sub, requestIp(context.req.raw.headers), await readJson(context));
     return context.json({ role }, 201);
   });
 
   routes.patch('/roles/:id', async (context) => {
-    await requirePermission(store, context, 'roles:manage');
+    await requirePermission(store, context, 'roles:edit');
     const roleId = requireUuid(context.req.param('id'), 'id');
     const role = await service.updateRole(context.get('auth').sub, roleId, requestIp(context.req.raw.headers), await readJson(context));
     return context.json({ role });
   });
 
   routes.delete('/roles/:id', async (context) => {
-    await requirePermission(store, context, 'roles:manage');
+    await requirePermission(store, context, 'roles:delete');
     const roleId = requireUuid(context.req.param('id'), 'id');
     await service.deleteRole(context.get('auth').sub, roleId, requestIp(context.req.raw.headers));
     return context.body(null, 204);
   });
 
   routes.get('/roles/:id/users', async (context) => {
-    await requirePermission(store, context, 'roles:manage');
+    await requirePermission(store, context, 'roles:read');
     const roleId = requireUuid(context.req.param('id'), 'id');
     const result = await service.listRoleUsers(roleId, queryCursor(context, 'cursor'), queryLimit(context, 'limit'));
     switch (result.kind) {
@@ -151,7 +151,7 @@ export function createAdminRoleRoutes(
   });
 
   routes.post('/roles/:id/users', async (context) => {
-    await requirePermission(store, context, 'roles:manage');
+    await requirePermission(store, context, 'roles:assign');
     const roleId = requireUuid(context.req.param('id'), 'id');
     const userId = readAssignBody(await readJson(context));
     const result = await service.assignRole(context.get('auth').sub, roleId, userId, requestIp(context.req.raw.headers));
@@ -159,7 +159,7 @@ export function createAdminRoleRoutes(
   });
 
   routes.delete('/roles/:id/users/:userId', async (context) => {
-    await requirePermission(store, context, 'roles:manage');
+    await requirePermission(store, context, 'roles:assign');
     const roleId = requireUuid(context.req.param('id'), 'id');
     const userId = requireUuid(context.req.param('userId'), 'userId');
     await service.removeRole(context.get('auth').sub, roleId, userId, requestIp(context.req.raw.headers));

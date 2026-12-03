@@ -69,7 +69,7 @@ export class AdminRoleService {
     const now = new Date();
     let roleId: string | null = null;
     const outcome = await this.store.transaction(async (transaction) => {
-      const actorOutcome = await this.checkActor(transaction, actorId);
+      const actorOutcome = await this.checkActor(transaction, actorId, 'roles:create');
       if (actorOutcome !== 'success') return actorOutcome;
       const existing = await transaction.findRoleByNameForUpdate(parsed.name);
       if (existing !== null) return 'name_taken' as const;
@@ -102,7 +102,7 @@ export class AdminRoleService {
     }
     const now = new Date();
     const outcome = await this.store.transaction(async (transaction) => {
-      const actorOutcome = await this.checkActor(transaction, actorId);
+      const actorOutcome = await this.checkActor(transaction, actorId, 'roles:edit');
       if (actorOutcome !== 'success') return actorOutcome;
       const role = await transaction.findRoleForUpdate(roleId);
       if (role === null) return 'not_found' as const;
@@ -135,7 +135,7 @@ export class AdminRoleService {
   async deleteRole(actorId: string, roleId: string, ipAddress: string | null): Promise<void> {
     const now = new Date();
     const outcome = await this.store.transaction(async (transaction) => {
-      const actorOutcome = await this.checkActor(transaction, actorId);
+      const actorOutcome = await this.checkActor(transaction, actorId, 'roles:delete');
       if (actorOutcome !== 'success') return actorOutcome;
       const role = await transaction.findRoleForUpdate(roleId);
       if (role === null) return 'not_found' as const;
@@ -163,7 +163,7 @@ export class AdminRoleService {
   ): Promise<{ readonly role: AdminRole; readonly user: AdminUserSummary }> {
     const now = new Date();
     const outcome = await this.store.transaction(async (transaction) => {
-      const actorOutcome = await this.checkActor(transaction, actorId);
+      const actorOutcome = await this.checkActor(transaction, actorId, 'roles:assign');
       if (actorOutcome !== 'success') return actorOutcome;
       const role = await transaction.findRoleForUpdate(roleId);
       if (role === null) return 'not_found' as const;
@@ -195,7 +195,7 @@ export class AdminRoleService {
   async removeRole(actorId: string, roleId: string, userId: string, ipAddress: string | null): Promise<void> {
     const now = new Date();
     const outcome = await this.store.transaction(async (transaction) => {
-      const actorOutcome = await this.checkActor(transaction, actorId);
+      const actorOutcome = await this.checkActor(transaction, actorId, 'roles:assign');
       if (actorOutcome !== 'success') return actorOutcome;
       const role = await transaction.findRoleForUpdate(roleId);
       if (role === null) return 'not_found' as const;
@@ -223,12 +223,13 @@ export class AdminRoleService {
   private async checkActor(
     transaction: AuthTransaction,
     actorId: string,
+    permission: string,
   ): Promise<'success' | 'actor_missing' | 'actor_disabled' | 'forbidden'> {
     const actor = await transaction.findUserForUpdate(actorId);
     if (actor === null) return 'actor_missing';
     if (actor.disabledAt !== null) return 'actor_disabled';
     const permissions = await transaction.findUserPermissionsForUpdate(actorId);
-    return permissions.includes('roles:manage') ? 'success' : 'forbidden';
+    return permissions.includes(permission) ? 'success' : 'forbidden';
   }
 
   private requireOutcome(outcome: AdminRoleMutationOutcome): void {

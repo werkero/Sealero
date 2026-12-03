@@ -86,17 +86,6 @@
     "smtpFrom": "選填電子郵件地址 · 1–255 個字元。",
     "semver": "選填語意版本 · X.Y.Z。"
   },
-  "dump": {
-    "eyebrow": "資料庫",
-    "title": "加密資料庫 dump",
-    "passwordLabel": "重新輸入帳號登入密碼",
-    "download": "下載加密 dump",
-    "loginPasswordNote": "登入密碼僅用於驗證本次下載，絕不會被儲存。此處不接受主密碼。",
-    "downloading": "正在準備下載…",
-    "downloaded": "已下載加密資料庫匯出：{{filename}}",
-    "failed": "下載失敗。",
-    "wrongPassword": "登入密碼不正確。"
-  },
   "audit": {
     "title": "稽核記錄",
     "actorFilter": "操作者使用者 ID",
@@ -134,8 +123,8 @@
       "role_assign": "指派角色",
       "role_remove": "移除角色",
       "account": {
-        "self_delete": "刪除自己的賬號",
-        "self_delete_denied": "刪除自己的賬號（被拒絕）"
+        "self_delete": "註銷賬號",
+        "self_delete_denied": "註銷賬號（被拒絕）"
       },
       "db_dump": "匯出數據庫",
       "device_revoke_all": "撤銷全部裝置",
@@ -288,16 +277,34 @@
       "settings": "系統設置",
       "audit": "審計日誌",
       "roles": "角色管理",
-      "dump": "數據庫備份"
+      "announcements": "公告管理",
+      "security": "安全中心",
+      "health": "系統健康",
+      "errors": "錯誤日誌"
     },
     "descriptions": {
       "overviewRead": "查看控制台總覽與用戶趨勢",
       "usersRead": "查看用戶列表與詳情",
-      "usersManage": "停用、啟用、刪除用戶，指定、取消管理員，吊銷設備",
+      "usersDisable": "停用、啟用用戶",
+      "usersDelete": "刪除用戶賬號",
+      "usersRevokeDevices": "吊銷用戶設備（全部與單個）",
+      "settingsRead": "查看系統設置",
       "settingsManage": "查看與修改系統設置",
       "auditRead": "查看審計日誌",
-      "rolesManage": "增刪改角色，修改角色權限，指派、移除角色用戶",
-      "dumpRead": "下載數據庫密文備份"
+      "rolesRead": "查看角色與權限目錄",
+      "rolesCreate": "新建角色",
+      "rolesEdit": "編輯角色（改名與權限）",
+      "rolesDelete": "刪除角色",
+      "rolesAssign": "指派、移除角色用戶，指定、取消管理員",
+      "announcementsRead": "查看公告列表與詳情",
+      "announcementsCreate": "新建公告",
+      "announcementsEdit": "編輯公告",
+      "announcementsPublish": "發布、下線、歸檔公告",
+      "announcementsDelete": "刪除公告",
+      "securityRead": "查看安全中心",
+      "healthRead": "查看系統健康與任務",
+      "errorsRead": "查看錯誤日誌",
+      "errorsResolve": "處理、重開錯誤日誌"
     }
   },
   "pagination": {

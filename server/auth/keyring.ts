@@ -13,7 +13,6 @@ export interface JwtKeyEnvironment {
   readonly JWT_ACTIVE_KID?: string;
   readonly JWT_ISSUER?: string;
   readonly AUTH_CODE_HMAC_SECRET?: string;
-  readonly DB_DUMP_KEY?: string;
 }
 
 function requiredEnvironmentValue(env: JwtKeyEnvironment, name: keyof JwtKeyEnvironment): string {

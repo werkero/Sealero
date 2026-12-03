@@ -36,19 +36,19 @@ export function createAdminHealthRoutes(
 
   routes.get('/health', async (context) => {
     requireHttps(context, allowInsecureHttp);
-    await requirePermission(store, context, 'settings:manage');
+    await requirePermission(store, context, 'health:read');
     return context.json(await service.getHealth());
   });
 
   routes.get('/jobs', async (context) => {
     requireHttps(context, allowInsecureHttp);
-    await requirePermission(store, context, 'settings:manage');
+    await requirePermission(store, context, 'health:read');
     return context.json({ jobs: await service.listJobs() });
   });
 
   routes.get('/jobs/:name/runs', async (context) => {
     requireHttps(context, allowInsecureHttp);
-    await requirePermission(store, context, 'settings:manage');
+    await requirePermission(store, context, 'health:read');
     const name = context.req.param('name');
     if (!KNOWN_JOBS.has(name)) {
       throw new ApiError(404, 'not_found', 'The job does not exist.');

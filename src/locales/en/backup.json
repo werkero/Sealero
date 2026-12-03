@@ -44,8 +44,11 @@
   "exportWrongPassword": "The master password is incorrect.",
   "plaintextButton": "Plaintext backup",
   "plaintextConfirm": "Confirm download",
-  "plaintextDialogDescription": "The plaintext backup file contains all passwords and other sensitive data unencrypted — anyone with the file can read everything. Download it only on a device you trust, and store it safely. Never send it by chat or email.",
+  "plaintextCsvLoss": "CSV does not include TOTP, passkeys, recovery codes or mnemonics. Choose JSON for a complete backup.",
+  "plaintextDialogDescription": "The plaintext backup file contains all passwords and other sensitive data unencrypted — anyone with the file can read everything. Download it only on a device you trust, and store it safely. Never send it by chat or email. You will need to verify your master password first.",
   "plaintextFailed": "Plaintext backup failed. Please try again.",
+  "plaintextFormat": "Plaintext backup",
+  "plaintextFormatLabel": "Export format",
   "formatV3": "Encrypted backup format v3",
   "importFileModifiedAt": "Import file modified {{date}}. Choose manually; freshness is never guessed.",
   "importSave": "Save",
@@ -74,7 +77,7 @@
   "previewCount": "{{count}} entries in the preview",
   "previewTitle": "Import preview",
   "providerV1": "V1 destination",
-  "restoreDescription": "Choose an encrypted backup to inspect its container.",
+  "restoreDescription": "Choose an encrypted backup to check its structure, or a plaintext backup to restore its entries.",
   "restoreTitle": "Restore backup",
   "restoreUnavailable": "Restore is unavailable because this client has no Argon2id, DEK-decryption, or vault-write adapter.",
   "retentionLabel": "Keep the newest",
@@ -109,7 +112,8 @@
   },
   "errors": {
     "futureVersion": "This backup format is newer than this client supports.",
-    "invalidContainer": "The backup file has an invalid or unsupported structure."
+    "invalidContainer": "The backup file has an invalid or unsupported structure.",
+    "invalidPlaintextBackup": "The plaintext backup file is invalid."
   },
   "tooSoon": "Backed up recently",
   "webdavInsecureWarning": "Plain HTTP sends your password unencrypted. Only use it for a local NAS or loopback address.",

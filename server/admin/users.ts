@@ -193,7 +193,7 @@ export function createAdminUserRoutes(
   });
 
   routes.post('/users/:id/disable', async (context) => {
-    await requirePermission(store, context, 'users:manage');
+    await requirePermission(store, context, 'users:disable');
     requireUuid(context.req.param('id'), 'id');
     await requireEmptyBody(context);
     await service.disableUser(context.get('auth').sub, context.req.param('id'), requestIp(context.req.raw.headers));
@@ -201,7 +201,7 @@ export function createAdminUserRoutes(
   });
 
   routes.post('/users/:id/enable', async (context) => {
-    await requirePermission(store, context, 'users:manage');
+    await requirePermission(store, context, 'users:disable');
     requireUuid(context.req.param('id'), 'id');
     await requireEmptyBody(context);
     await service.enableUser(context.get('auth').sub, context.req.param('id'), requestIp(context.req.raw.headers));
@@ -209,7 +209,7 @@ export function createAdminUserRoutes(
   });
 
   routes.post('/users/:id/delete', async (context) => {
-    await requirePermission(store, context, 'users:manage');
+    await requirePermission(store, context, 'users:delete');
     const userId = requireUuid(context.req.param('id'), 'id');
     const loginPassword = await readDeletePassword(context);
     await service.deleteUser(context.get('auth').sub, userId, loginPassword, requestMetadata(context));
@@ -217,7 +217,7 @@ export function createAdminUserRoutes(
   });
 
   routes.post('/users/:id/revoke-all-devices', async (context) => {
-    await requirePermission(store, context, 'users:manage');
+    await requirePermission(store, context, 'users:revoke_devices');
     const userId = requireUuid(context.req.param('id'), 'id');
     const loginPassword = await readLoginPassword(context, 'revoke-all-devices');
     await service.revokeAllDevices(context.get('auth').sub, userId, loginPassword, requestMetadata(context));
@@ -225,7 +225,7 @@ export function createAdminUserRoutes(
   });
 
   routes.post('/users/:id/make-admin', async (context) => {
-    await requirePermission(store, context, 'users:manage');
+    await requirePermission(store, context, 'roles:assign');
     const userId = requireUuid(context.req.param('id'), 'id');
     await requireEmptyBody(context);
     await service.makeAdmin(context.get('auth').sub, userId, requestIp(context.req.raw.headers));
@@ -233,7 +233,7 @@ export function createAdminUserRoutes(
   });
 
   routes.post('/users/:id/remove-admin', async (context) => {
-    await requirePermission(store, context, 'users:manage');
+    await requirePermission(store, context, 'roles:assign');
     const userId = requireUuid(context.req.param('id'), 'id');
     await requireEmptyBody(context);
     await service.removeAdmin(context.get('auth').sub, userId, requestIp(context.req.raw.headers));
@@ -241,7 +241,7 @@ export function createAdminUserRoutes(
   });
 
   routes.post('/devices/:id/revoke', async (context) => {
-    await requirePermission(store, context, 'users:manage');
+    await requirePermission(store, context, 'users:revoke_devices');
     const deviceId = requireUuid(context.req.param('id'), 'id');
     await requireEmptyBody(context);
     await service.revokeDevice(context.get('auth').sub, deviceId, requestIp(context.req.raw.headers));

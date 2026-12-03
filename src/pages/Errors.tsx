@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Search, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -14,11 +14,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
-import type {
-  AdminErrorLog,
-  AdminErrorLogDetail,
-  AdminErrorLogListResponse,
-} from '../features/admin/contract'
+import type { AdminErrorLog } from '../features/admin/contract'
+import { useErrorDetail, useErrorList, useReopenErrorLog, useResolveErrorLog } from '../features/admin/queries'
 import { TablePagination } from '../features/admin/table-pagination'
 
 type AdminTFunction = TFunction<'admin', undefined>
@@ -54,57 +51,42 @@ function levelTone(level: 'error' | 'warning'): 'destructive' | 'outline' {
   return level === 'error' ? 'destructive' : 'outline'
 }
 
-export function Errors({ adminClient, canManage }: { adminClient: AdminClient; canManage: boolean }) {
+export function Errors({ adminClient, canResolve }: { adminClient: AdminClient; canResolve: boolean }) {
   const { t } = useTranslation('admin')
 
   const [filterDraft, setFilterDraft] = useState<ErrorFilters>(DEFAULT_FILTERS)
   const [filters, setFilters] = useState<ErrorFilters>(DEFAULT_FILTERS)
 
-  const [page, setPage] = useState<AdminErrorLogListResponse | null>(null)
-  const [listError, setListError] = useState('')
-  const [listLoading, setListLoading] = useState(true)
   const [pageNumber, setPageNumber] = useState(1)
   const [cursorStack, setCursorStack] = useState<readonly (string | null)[]>([null])
-  const [listRefreshKey, setListRefreshKey] = useState(0)
+
+  // The list query is memoised so the query key is stable across renders;
+  // each filter/cursor combination is cached separately.
+  const listQuery = useMemo<AdminErrorLogListQuery>(() => ({
+    status: filters.status,
+    level: filters.level,
+    search: filters.search === '' ? null : filters.search,
+    cursor: cursorStack[pageNumber - 1] ?? null,
+    limit: 100,
+  }), [filters, pageNumber, cursorStack])
+  const { data: page, isLoading: listLoading, error: listQueryError } = useErrorList(adminClient, listQuery)
+  const listError = listQueryError === null ? '' : loadErrorText(listQueryError, t)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [detail, setDetail] = useState<AdminErrorLogDetail | null>(null)
-  const [detailError, setDetailError] = useState('')
-  const [detailLoading, setDetailLoading] = useState(false)
+  const { data: detailResponse, isLoading: detailLoading, error: detailQueryError } = useErrorDetail(adminClient, selectedId)
+  const detail = detailResponse?.error ?? null
+  const detailError = detailQueryError === null ? '' : loadErrorText(detailQueryError, t)
 
   const [actionError, setActionError] = useState('')
-  const [actionLoading, setActionLoading] = useState(false)
-
-  const loadList = useCallback(async (signal: AbortSignal, query: AdminErrorLogListQuery) => {
-    setListLoading(true)
-    try {
-      setPage(await adminClient.listErrorLogs(query, signal))
-      setListError('')
-    } catch (error) {
-      if (!(error instanceof Error && error.name === 'AbortError')) setListError(loadErrorText(error, t))
-    } finally {
-      setListLoading(false)
-    }
-  }, [adminClient, t])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void loadList(controller.signal, {
-      status: filters.status,
-      level: filters.level,
-      search: filters.search === '' ? null : filters.search,
-      cursor: cursorStack[pageNumber - 1] ?? null,
-      limit: 100,
-    })
-    return () => { controller.abort() }
-  }, [loadList, filters, pageNumber, cursorStack, listRefreshKey])
+  const resolveMutation = useResolveErrorLog(adminClient)
+  const reopenMutation = useReopenErrorLog(adminClient)
+  const actionLoading = resolveMutation.isPending || reopenMutation.isPending
 
   const applyFilters = () => {
     setFilters(filterDraft)
     setPageNumber(1)
     setCursorStack([null])
     setSelectedId(null)
-    setDetail(null)
   }
 
   const clearFilters = () => {
@@ -113,50 +95,22 @@ export function Errors({ adminClient, canManage }: { adminClient: AdminClient; c
     setPageNumber(1)
     setCursorStack([null])
     setSelectedId(null)
-    setDetail(null)
   }
-
-  const loadDetail = useCallback(async (id: string, signal: AbortSignal) => {
-    setDetailLoading(true)
-    try {
-      const response = await adminClient.getErrorLog(id, signal)
-      setDetail(response.error)
-      setDetailError('')
-    } catch (error) {
-      if (!(error instanceof Error && error.name === 'AbortError')) setDetailError(loadErrorText(error, t))
-    } finally {
-      setDetailLoading(false)
-    }
-  }, [adminClient, t])
 
   const selectError = (id: string) => {
     setSelectedId(id)
-    setDetail(null)
-    setDetailError('')
   }
-
-  useEffect(() => {
-    if (selectedId === null) return
-    const controller = new AbortController()
-    void loadDetail(selectedId, controller.signal)
-    return () => { controller.abort() }
-  }, [selectedId, loadDetail])
 
   const runAction = async (action: 'resolve' | 'reopen') => {
     if (selectedId === null) return
-    setActionLoading(true)
     setActionError('')
     try {
-      const response = action === 'resolve'
-        ? await adminClient.resolveErrorLog(selectedId)
-        : await adminClient.reopenErrorLog(selectedId)
-      setDetail(response.error)
-      // Refresh the list so the row's status/count stays in sync.
-      setListRefreshKey((key) => key + 1)
+      // The mutation hooks invalidate the errors cache on success, so the
+      // list and the detail refetch automatically.
+      if (action === 'resolve') await resolveMutation.mutateAsync(selectedId)
+      else await reopenMutation.mutateAsync(selectedId)
     } catch (error) {
       if (!(error instanceof Error && error.name === 'AbortError')) setActionError(loadErrorText(error, t))
-    } finally {
-      setActionLoading(false)
     }
   }
 
@@ -216,9 +170,9 @@ export function Errors({ adminClient, canManage }: { adminClient: AdminClient; c
               <Alert variant="destructive"><AlertDescription>{listError}</AlertDescription></Alert>
             </div>
           )}
-          {listLoading && page === null ? (
+          {listLoading && page === undefined ? (
             <p className="px-6 pb-6 text-sm text-muted-foreground">{t('loading')}</p>
-          ) : page === null || page.items.length === 0 ? (
+          ) : page === undefined || page.items.length === 0 ? (
             <p className="px-6 pb-6 text-sm text-muted-foreground">{t('errors.listNoRows')}</p>
           ) : (
             <Table>
@@ -268,7 +222,7 @@ export function Errors({ adminClient, canManage }: { adminClient: AdminClient; c
         </CardContent>
       </Card>
       <TablePagination
-        totalText={page === null ? null : t('errors.listTotal', { count: page.total_count })}
+        totalText={page === undefined ? null : t('errors.listTotal', { count: page.total_count })}
         page={pageNumber}
         hasMore={page?.has_more ?? false}
         hasPrevious={pageNumber > 1}
@@ -307,7 +261,7 @@ export function Errors({ adminClient, canManage }: { adminClient: AdminClient; c
                   <span className="text-sm tabular-nums text-muted-foreground">
                     {t('errors.detailCount', { count: detail.count })}
                   </span>
-                  {canManage && (
+                  {canResolve && (
                     <Button
                       className="ml-auto"
                       variant={detail.status === 'open' ? 'default' : 'outline'}

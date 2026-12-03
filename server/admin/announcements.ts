@@ -66,7 +66,7 @@ export function createAdminAnnouncementRoutes(
 
   routes.get('/announcements', async (context) => {
     requireHttps(context, allowInsecureHttp);
-    await requirePermission(store, context, 'audit:read');
+    await requirePermission(store, context, 'announcements:read');
     const page = await service.listAnnouncements({
       status: parseAnnouncementStatus(context.req.query('status')),
       cursor: queryCursor(context),
@@ -78,7 +78,7 @@ export function createAdminAnnouncementRoutes(
 
   routes.post('/announcements', async (context) => {
     requireHttps(context, allowInsecureHttp);
-    await requirePermission(store, context, 'settings:manage');
+    await requirePermission(store, context, 'announcements:create');
     const body = await readJsonBody(context);
     const announcement = await service.createAnnouncement({
       title: body['title'] as string,
@@ -91,7 +91,7 @@ export function createAdminAnnouncementRoutes(
 
   routes.get('/announcements/:id', async (context) => {
     requireHttps(context, allowInsecureHttp);
-    await requirePermission(store, context, 'audit:read');
+    await requirePermission(store, context, 'announcements:read');
     const announcement = await service.getAnnouncement(context.req.param('id'));
     if (announcement === null) throw new ApiError(404, 'announcement_not_found', 'The announcement does not exist.');
     return context.json({ announcement });
@@ -99,7 +99,7 @@ export function createAdminAnnouncementRoutes(
 
   routes.patch('/announcements/:id', async (context) => {
     requireHttps(context, allowInsecureHttp);
-    await requirePermission(store, context, 'settings:manage');
+    await requirePermission(store, context, 'announcements:edit');
     const body = await readJsonBody(context);
     const result = await service.updateAnnouncement(context.req.param('id'), body);
     return transitionResponse(result, context);
@@ -107,21 +107,21 @@ export function createAdminAnnouncementRoutes(
 
   routes.post('/announcements/:id/publish', async (context) => {
     requireHttps(context, allowInsecureHttp);
-    await requirePermission(store, context, 'settings:manage');
+    await requirePermission(store, context, 'announcements:publish');
     const result = await service.publishAnnouncement(context.req.param('id'));
     return transitionResponse(result, context);
   });
 
   routes.post('/announcements/:id/unpublish', async (context) => {
     requireHttps(context, allowInsecureHttp);
-    await requirePermission(store, context, 'settings:manage');
+    await requirePermission(store, context, 'announcements:publish');
     const result = await service.unpublishAnnouncement(context.req.param('id'));
     return transitionResponse(result, context);
   });
 
   routes.post('/announcements/:id/archive', async (context) => {
     requireHttps(context, allowInsecureHttp);
-    await requirePermission(store, context, 'settings:manage');
+    await requirePermission(store, context, 'announcements:publish');
     const result = await service.archiveAnnouncement(context.req.param('id'));
     return transitionResponse(result, context);
   });

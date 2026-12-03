@@ -44,8 +44,11 @@
   "exportWrongPassword": "Das Master-Passwort ist falsch.",
   "plaintextButton": "Klartext-Backup",
   "plaintextConfirm": "Download bestätigen",
-  "plaintextDialogDescription": "Die Klartext-Sicherung enthält alle Passwörter und andere sensible Daten unverschlüsselt – jeder mit dieser Datei kann alles lesen. Laden Sie sie nur auf einem Gerät herunter, dem Sie vertrauen, und bewahren Sie sie sicher auf. Senden Sie sie niemals per Chat oder E-Mail.",
+  "plaintextCsvLoss": "CSV enthält keine TOTP, Passkeys, Wiederherstellungscodes oder Mnemonics. Für eine vollständige Sicherung JSON wählen.",
+  "plaintextDialogDescription": "Die Klartext-Sicherung enthält alle Passwörter und andere sensible Daten unverschlüsselt – jeder mit dieser Datei kann alles lesen. Laden Sie sie nur auf einem Gerät herunter, dem Sie vertrauen, und bewahren Sie sie sicher auf. Senden Sie sie niemals per Chat oder E-Mail. Zuerst müssen Sie Ihr Master-Passwort bestätigen.",
   "plaintextFailed": "Klartext-Backup fehlgeschlagen. Bitte erneut versuchen.",
+  "plaintextFormat": "Klartext-Backup",
+  "plaintextFormatLabel": "Exportformat",
   "formatV3": "Verschlüsseltes Backup-Format v3",
   "importFileModifiedAt": "Importdatei geändert am {{date}}. Wählen Sie manuell; das Alter wird nicht geschätzt.",
   "importSave": "Speichern",
@@ -74,7 +77,7 @@
   "previewCount": "{{count}} Einträge in der Vorschau",
   "previewTitle": "Importvorschau",
   "providerV1": "V1-Sicherungsziel",
-  "restoreDescription": "Wählen Sie ein verschlüsseltes Backup, um den Container zu prüfen.",
+  "restoreDescription": "Wählen Sie ein verschlüsseltes Backup zur Strukturprüfung oder ein Klartext-Backup zum Wiederherstellen der Einträge.",
   "restoreTitle": "Backup wiederherstellen",
   "restoreUnavailable": "Wiederherstellung nicht verfügbar: Argon2id, DEK-Entschlüsselung und ein Tresor-Schreibadapter fehlen.",
   "retentionLabel": "Neueste behalten",
@@ -109,7 +112,8 @@
   },
   "errors": {
     "futureVersion": "Dieses Backup-Format ist neuer als die von diesem Client unterstützten Formate.",
-    "invalidContainer": "Die Struktur der Backup-Datei ist ungültig oder wird nicht unterstützt."
+    "invalidContainer": "Die Struktur der Backup-Datei ist ungültig oder wird nicht unterstützt.",
+    "invalidPlaintextBackup": "Die Klartext-Backupdatei ist ungültig."
   },
   "tooSoon": "Kürzlich gesichert",
   "webdavInsecureWarning": "Unverschlüsseltes HTTP überträgt Ihr Passwort im Klartext. Nur für ein lokales NAS oder eine Loopback-Adresse verwenden.",

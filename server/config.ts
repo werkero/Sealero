@@ -19,7 +19,6 @@ export const ENVIRONMENT_VARIABLE_NAMES = [
   'SMTP_FROM',
   'SMTP_SECURE',
   'TOMBSTONE_CLEANUP_SECRET',
-  'DB_DUMP_KEY',
 ] as const satisfies readonly string[];
 
 export type EnvironmentVariableName = (typeof ENVIRONMENT_VARIABLE_NAMES)[number];

@@ -44,8 +44,11 @@
   "exportWrongPassword": "主密碼不正確。",
   "plaintextButton": "明文備份",
   "plaintextConfirm": "確認下載",
-  "plaintextDialogDescription": "明文備份檔案包含所有密碼等敏感資訊（未加密），拿到檔案的人可以直接讀取全部內容。請只在自己信任的裝置上下載，並妥善保管，不要透過聊天、郵件等方式傳送給他人。",
+  "plaintextCsvLoss": "CSV 不含 TOTP、passkey、恢復碼與助記詞，如需完整備份請選 JSON。",
+  "plaintextDialogDescription": "明文備份檔案包含所有密碼等敏感資訊（未加密），拿到檔案的人可以直接讀取全部內容。請只在自己信任的裝置上下載，並妥善保管，不要透過聊天、郵件等方式傳送給他人。下載前需要驗證主密碼。",
   "plaintextFailed": "明文備份失敗，請重試。",
+  "plaintextFormat": "明文備份",
+  "plaintextFormatLabel": "匯出格式",
   "formatV3": "加密備份格式 v3",
   "importFileModifiedAt": "匯入檔案修改於 {{date}}。請手動選擇，系統不會猜測新舊。",
   "importSave": "儲存",
@@ -74,7 +77,7 @@
   "previewCount": "預覽中有 {{count}} 個項目",
   "previewTitle": "匯入預覽",
   "providerV1": "V1 備份目的地",
-  "restoreDescription": "選擇加密備份以檢查其容器結構。",
+  "restoreDescription": "選擇加密備份檢查結構，或選擇明文備份恢復條目。",
   "restoreTitle": "還原備份",
   "restoreUnavailable": "此用戶端尚無 Argon2id、DEK 解密或保險庫寫入介接器，無法還原。",
   "retentionLabel": "保留最新",
@@ -109,7 +112,8 @@
   },
   "errors": {
     "futureVersion": "此備份格式比目前用戶端支援的版本更新。",
-    "invalidContainer": "備份檔案結構無效或不受支援。"
+    "invalidContainer": "備份檔案結構無效或不受支援。",
+    "invalidPlaintextBackup": "明文備份檔案結構無效。"
   },
   "tooSoon": "最近已備份",
   "webdavInsecureWarning": "明文 HTTP 會以未加密方式傳送密碼，僅限區域網路 NAS 或本機位址使用。",

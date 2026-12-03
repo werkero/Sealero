@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import {
@@ -18,10 +18,17 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { Textarea } from '../components/ui/textarea'
 import type {
   AdminAnnouncement,
-  AdminAnnouncementDetail,
-  AdminAnnouncementListResponse,
   AdminAnnouncementStatus,
 } from '../features/admin/contract'
+import {
+  useAnnouncementDetail,
+  useAnnouncementList,
+  useArchiveAnnouncement,
+  useCreateAnnouncement,
+  usePublishAnnouncement,
+  useUnpublishAnnouncement,
+  useUpdateAnnouncement,
+} from '../features/admin/queries'
 import { TablePagination } from '../features/admin/table-pagination'
 
 type AdminTFunction = TFunction<'admin', undefined>
@@ -63,9 +70,10 @@ interface EditorState {
 
 const EMPTY_EDITOR: EditorState = { mode: 'create', id: null, title: '', body: '', level: 'info', expiresAt: '' }
 
-export function Announcements({ adminClient, canManage, onDetailBack, createRequestKey }: {
+export function Announcements({ adminClient, canEdit, canPublish, onDetailBack, createRequestKey }: {
   adminClient: AdminClient
-  canManage: boolean
+  canEdit: boolean
+  canPublish: boolean
   /** Reports the back-to-list function up to the console topbar; null on the list view. */
   onDetailBack: (back: (() => void) | null) => void
   /** Increments whenever the console topbar's create button is clicked; opens the create dialog. */
@@ -76,79 +84,38 @@ export function Announcements({ adminClient, canManage, onDetailBack, createRequ
   const [statusDraft, setStatusDraft] = useState<AnnouncementStatusFilter>('all')
   const [statusFilter, setStatusFilter] = useState<AnnouncementStatusFilter>('all')
 
-  const [page, setPage] = useState<AdminAnnouncementListResponse | null>(null)
-  const [listError, setListError] = useState('')
-  const [listLoading, setListLoading] = useState(true)
   const [pageNumber, setPageNumber] = useState(1)
   const [cursorStack, setCursorStack] = useState<readonly (string | null)[]>([null])
-  const [listRefreshKey, setListRefreshKey] = useState(0)
+
+  // The list query is memoised so the query key is stable across renders;
+  // each filter/cursor combination is cached separately.
+  const listQuery = useMemo<AdminAnnouncementListQuery>(() => ({
+    status: statusFilter,
+    cursor: cursorStack[pageNumber - 1] ?? null,
+    limit: 100,
+  }), [statusFilter, pageNumber, cursorStack])
+  const { data: page, isLoading: listLoading, error: listQueryError } = useAnnouncementList(adminClient, listQuery)
+  const listError = listQueryError === null ? '' : loadErrorText(listQueryError, t)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [detail, setDetail] = useState<AdminAnnouncementDetail | null>(null)
-  const [detailError, setDetailError] = useState('')
-  const [detailLoading, setDetailLoading] = useState(false)
+  const { data: detailResponse, isLoading: detailLoading, error: detailQueryError } = useAnnouncementDetail(adminClient, selectedId)
+  const detail = detailResponse?.announcement ?? null
+  const detailError = detailQueryError === null ? '' : loadErrorText(detailQueryError, t)
 
   const [editor, setEditor] = useState<EditorState | null>(null)
   const [editorError, setEditorError] = useState('')
-  const [editorSaving, setEditorSaving] = useState(false)
 
   const [actionError, setActionError] = useState('')
-  const [actionLoading, setActionLoading] = useState(false)
-
-  const loadList = useCallback(async (signal: AbortSignal, query: AdminAnnouncementListQuery) => {
-    setListLoading(true)
-    try {
-      setPage(await adminClient.listAnnouncements(query, signal))
-      setListError('')
-    } catch (error) {
-      if (!(error instanceof Error && error.name === 'AbortError')) setListError(loadErrorText(error, t))
-    } finally {
-      setListLoading(false)
-    }
-  }, [adminClient, t])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void loadList(controller.signal, {
-      status: statusFilter,
-      cursor: cursorStack[pageNumber - 1] ?? null,
-      limit: 100,
-    })
-    return () => { controller.abort() }
-  }, [loadList, statusFilter, pageNumber, cursorStack, listRefreshKey])
-
-  const loadDetail = useCallback(async (id: string, signal: AbortSignal) => {
-    setDetailLoading(true)
-    try {
-      const response = await adminClient.getAnnouncement(id, signal)
-      setDetail(response.announcement)
-      setDetailError('')
-    } catch (error) {
-      if (!(error instanceof Error && error.name === 'AbortError')) setDetailError(loadErrorText(error, t))
-    } finally {
-      setDetailLoading(false)
-    }
-  }, [adminClient, t])
-
-  useEffect(() => {
-    if (selectedId === null) {
-      setDetail(null)
-      setDetailError('')
-      return
-    }
-    const controller = new AbortController()
-    void loadDetail(selectedId, controller.signal)
-    return () => { controller.abort() }
-  }, [selectedId, loadDetail, listRefreshKey])
-
-  const refreshList = () => {
-    setListRefreshKey((key) => key + 1)
-  }
+  const createMutation = useCreateAnnouncement(adminClient)
+  const updateMutation = useUpdateAnnouncement(adminClient)
+  const publishMutation = usePublishAnnouncement(adminClient)
+  const unpublishMutation = useUnpublishAnnouncement(adminClient)
+  const archiveMutation = useArchiveAnnouncement(adminClient)
+  const actionLoading = publishMutation.isPending || unpublishMutation.isPending || archiveMutation.isPending
+  const editorSaving = createMutation.isPending || updateMutation.isPending
 
   const backToList = useCallback(() => {
     setSelectedId(null)
-    setDetail(null)
-    setDetailError('')
   }, [])
 
   useEffect(() => {
@@ -172,21 +139,18 @@ export function Announcements({ adminClient, canManage, onDetailBack, createRequ
     setPageNumber(1)
     setCursorStack([null])
     setSelectedId(null)
-    setDetail(null)
   }
 
   const runTransition = async (id: string, action: 'publish' | 'unpublish' | 'archive') => {
-    setActionLoading(true)
     setActionError('')
     try {
-      if (action === 'publish') await adminClient.publishAnnouncement(id)
-      else if (action === 'unpublish') await adminClient.unpublishAnnouncement(id)
-      else await adminClient.archiveAnnouncement(id)
-      refreshList()
+      // The mutation hooks invalidate the announcements cache on success,
+      // so the list and the detail refetch automatically.
+      if (action === 'publish') await publishMutation.mutateAsync(id)
+      else if (action === 'unpublish') await unpublishMutation.mutateAsync(id)
+      else await archiveMutation.mutateAsync(id)
     } catch (error) {
       if (!(error instanceof Error && error.name === 'AbortError')) setActionError(loadErrorText(error, t))
-    } finally {
-      setActionLoading(false)
     }
   }
 
@@ -208,7 +172,6 @@ export function Announcements({ adminClient, canManage, onDetailBack, createRequ
 
   const saveEditor = async () => {
     if (editor === null) return
-    setEditorSaving(true)
     setEditorError('')
     try {
       const input = {
@@ -218,16 +181,13 @@ export function Announcements({ adminClient, canManage, onDetailBack, createRequ
         expires_at: editor.expiresAt === '' ? null : new Date(editor.expiresAt).toISOString(),
       }
       if (editor.mode === 'create') {
-        await adminClient.createAnnouncement(input)
+        await createMutation.mutateAsync(input)
       } else if (editor.id !== null) {
-        await adminClient.updateAnnouncement(editor.id, input)
+        await updateMutation.mutateAsync({ id: editor.id, input })
       }
       setEditor(null)
-      refreshList()
     } catch (error) {
       if (!(error instanceof Error && error.name === 'AbortError')) setEditorError(loadErrorText(error, t))
-    } finally {
-      setEditorSaving(false)
     }
   }
 
@@ -273,7 +233,7 @@ export function Announcements({ adminClient, canManage, onDetailBack, createRequ
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {page !== null && page.items.length > 0 ? page.items.map((announcement) => (
+                {page !== undefined && page.items.length > 0 ? page.items.map((announcement) => (
                   <TableRow key={announcement.id}>
                     <TableCell className="whitespace-normal break-anywhere px-2 py-3 text-center">
                       <span className="font-medium">{announcement.title}</span>
@@ -291,17 +251,17 @@ export function Announcements({ adminClient, canManage, onDetailBack, createRequ
                         <Button type="button" variant="outline" size="sm" onClick={() => setSelectedId(announcement.id)}>
                           {t('announcements.viewDetail')}
                         </Button>
-                        {canManage && announcement.status === 'draft' ? (
+                        {canPublish && announcement.status === 'draft' ? (
                           <Button type="button" variant="outline" size="sm" disabled={actionLoading} onClick={() => void runTransition(announcement.id, 'publish')}>
                             {t('announcements.publish')}
                           </Button>
                         ) : null}
-                        {canManage && announcement.status === 'published' ? (
+                        {canPublish && announcement.status === 'published' ? (
                           <Button type="button" variant="outline" size="sm" disabled={actionLoading} onClick={() => void runTransition(announcement.id, 'unpublish')}>
                             {t('announcements.unpublish')}
                           </Button>
                         ) : null}
-                        {canManage && announcement.status !== 'archived' ? (
+                        {canPublish && announcement.status !== 'archived' ? (
                           <Button type="button" variant="outline" size="sm" disabled={actionLoading} onClick={() => void runTransition(announcement.id, 'archive')}>
                             {t('announcements.archive')}
                           </Button>
@@ -322,18 +282,17 @@ export function Announcements({ adminClient, canManage, onDetailBack, createRequ
         </CardContent>
       </Card>
       <TablePagination
-        totalText={page === null ? null : t('announcements.listTotal', { count: page.total_count })}
+        totalText={page === undefined ? null : t('announcements.listTotal', { count: page.total_count })}
         page={pageNumber}
         hasMore={page?.has_more ?? false}
         hasPrevious={pageNumber >= 2}
         loading={listLoading}
-        onPrevious={() => { setPageNumber((n) => Math.max(1, n - 1)); setSelectedId(null); setDetail(null) }}
+        onPrevious={() => { setPageNumber((n) => Math.max(1, n - 1)); setSelectedId(null) }}
         onNext={() => {
-          if (page !== null && page.next_cursor !== null) {
+          if (page !== undefined && page.next_cursor !== null) {
             setCursorStack((stack) => [...stack, page.next_cursor])
             setPageNumber((n) => n + 1)
             setSelectedId(null)
-            setDetail(null)
           }
         }}
       />
@@ -347,22 +306,22 @@ export function Announcements({ adminClient, canManage, onDetailBack, createRequ
                 <>
                   <Badge variant={levelTone(detail.level)}>{t(`announcements.level.${detail.level}`)}</Badge>
                   <Badge variant={statusTone(detail.status)}>{t(`announcements.status.${detail.status}`)}</Badge>
-                  {canManage && detail.status !== 'archived' ? (
+                  {canEdit && detail.status !== 'archived' ? (
                     <Button type="button" variant="outline" size="sm" onClick={() => openEditor(detail)}>
                       {t('announcements.edit')}
                     </Button>
                   ) : null}
-                  {canManage && detail.status === 'draft' ? (
+                  {canPublish && detail.status === 'draft' ? (
                     <Button type="button" variant="outline" size="sm" disabled={actionLoading} onClick={() => void runTransition(detail.id, 'publish')}>
                       {t('announcements.publish')}
                     </Button>
                   ) : null}
-                  {canManage && detail.status === 'published' ? (
+                  {canPublish && detail.status === 'published' ? (
                     <Button type="button" variant="outline" size="sm" disabled={actionLoading} onClick={() => void runTransition(detail.id, 'unpublish')}>
                       {t('announcements.unpublish')}
                     </Button>
                   ) : null}
-                  {canManage && detail.status !== 'archived' ? (
+                  {canPublish && detail.status !== 'archived' ? (
                     <Button type="button" variant="outline" size="sm" disabled={actionLoading} onClick={() => void runTransition(detail.id, 'archive')}>
                       {t('announcements.archive')}
                     </Button>
