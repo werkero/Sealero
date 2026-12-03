@@ -1,5 +1,3 @@
-import { motion, useReducedMotion } from 'motion/react'
-import { useTranslation } from 'react-i18next'
 import { Skeleton } from '../../components/ui/skeleton'
 import { TableCell, TableRow } from '../../components/ui/table'
 
@@ -40,27 +38,12 @@ export function TableSkeletonRows({ rows = 5, columns }: { rows?: number; column
   )
 }
 
-/** Big centered splash while a lazy admin section opens: a 250px seal plus
- * the loading text, centered on the whole viewport. It is a fixed overlay
- * over the entire page (sidebar and header included), so the loading screen
- * shows nothing but the icon and the text. Same bobbing-seal pattern as the
- * vault's DetailLoading; the dark-mode brightening matches Brand. */
-export function SectionLoading() {
-  const { t } = useTranslation('admin')
-  const reduceMotion = useReducedMotion()
+/** Generic skeleton for a whole lazy-loaded section (Suspense fallback). */
+export function SectionSkeleton() {
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-background" role="status" aria-live="polite">
-      <motion.img
-        src="/sealero-logo.svg"
-        alt=""
-        aria-hidden="true"
-        width="250"
-        height="250"
-        className="h-auto w-[250px] max-w-[85vw] motion-reduce:animate-none dark:brightness-[1.7] dark:saturate-[1.25]"
-        animate={reduceMotion ? undefined : { y: [0, -6, 0] }}
-        transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-      />
-      <span className="text-sm text-muted-foreground">{t('loadingPage')}</span>
+    <div className="space-y-4" role="status">
+      <Skeleton className="h-8 w-48" />
+      <Skeleton className="h-64 w-full" />
     </div>
   )
 }

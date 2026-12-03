@@ -225,7 +225,6 @@
     "backToList": "返回用戶列表"
   },
   "loading": "載入中…",
-  "loadingPage": "正在載入中…",
   "loadFailed": "無法載入此部分。請檢查連線後重試。",
   "cancel": "取消",
   "confirm": "確認",

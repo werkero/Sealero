@@ -21,7 +21,7 @@ import { Skeleton } from '../components/ui/skeleton'
 import { UserAvatar } from '../components/UserAvatar'
 import { InfoGrid } from '../features/admin/info-grid'
 import { PermissionChips } from '../features/admin/permission-chips'
-import { PanelSkeleton, SectionLoading, TableSkeletonRows } from '../features/admin/skeletons'
+import { PanelSkeleton, SectionSkeleton, TableSkeletonRows } from '../features/admin/skeletons'
 import { TablePagination } from '../features/admin/table-pagination'
 import type { AppearancePreference } from '../features/settings/preferences'
 import type { VaultIdentity } from '../client/contracts'
@@ -1406,7 +1406,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       </>)}
     >
       <div className="min-w-0 p-8 max-[760px]:p-4">
-        {section === 'overview' ? renderOverview() : section === 'users' ? <Suspense fallback={<SectionLoading />}><Users adminClient={adminClient} currentUserId={currentUserId} onDetailBack={setUserDetailBack} can={can} /></Suspense> : section === 'roles' ? renderRoles() : section === 'settings' ? (settingsView === 'smtp' ? renderSettingsSmtp() : renderSettingsGeneral()) : section === 'security' ? <Suspense fallback={<SectionLoading />}><Security adminClient={adminClient} view={securityView} /></Suspense> : section === 'health' ? <Suspense fallback={<SectionLoading />}><Health adminClient={adminClient} /></Suspense> : section === 'errors' ? <Suspense fallback={<SectionLoading />}><Errors adminClient={adminClient} canResolve={can('errors:resolve')} /></Suspense> : section === 'announcements' ? <Suspense fallback={<SectionLoading />}><Announcements adminClient={adminClient} canEdit={can('announcements:edit')} canPublish={can('announcements:publish')} onDetailBack={setAnnouncementDetailBack} createRequestKey={announcementCreateKey} /></Suspense> : renderAudit()}
+        {section === 'overview' ? renderOverview() : section === 'users' ? <Suspense fallback={<SectionSkeleton />}><Users adminClient={adminClient} currentUserId={currentUserId} onDetailBack={setUserDetailBack} can={can} /></Suspense> : section === 'roles' ? renderRoles() : section === 'settings' ? (settingsView === 'smtp' ? renderSettingsSmtp() : renderSettingsGeneral()) : section === 'security' ? <Suspense fallback={<SectionSkeleton />}><Security adminClient={adminClient} view={securityView} /></Suspense> : section === 'health' ? <Suspense fallback={<SectionSkeleton />}><Health adminClient={adminClient} /></Suspense> : section === 'errors' ? <Suspense fallback={<SectionSkeleton />}><Errors adminClient={adminClient} canResolve={can('errors:resolve')} /></Suspense> : section === 'announcements' ? <Suspense fallback={<SectionSkeleton />}><Announcements adminClient={adminClient} canEdit={can('announcements:edit')} canPublish={can('announcements:publish')} onDetailBack={setAnnouncementDetailBack} createRequestKey={announcementCreateKey} /></Suspense> : renderAudit()}
       </div>
     </BackendShell>
   )

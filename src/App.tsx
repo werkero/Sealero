@@ -550,6 +550,9 @@ function AppShell() {
   const lastDetailIdRef = useRef<string | null>(null)
   const [detailLoadErrorId, setDetailLoadErrorId] = useState<string | null>(null)
   const protectedRoute = useRouteMatch()
+  // The admin console is not part of the /users/:userId route family, so it
+  // needs its own flag for the startup-restore guard below.
+  const isAdminPath = pathname === '/admin' || pathname === '/admin/'
 
   const lockVault = useCallback(() => {
     lock()
@@ -581,10 +584,9 @@ function AppShell() {
   }, [activeI18n.resolvedLanguage])
 
   useEffect(() => {
-    const isAdminPath = pathname === '/admin' || pathname === '/admin/'
     const pageTitle = isAdminPath ? t('admin:header.console') : protectedRoute?.screen === 'unlock' ? (lockedAfterLogin ? t('auth:lockedTitle') : t('auth:unlockTitle')) : protectedRoute?.screen === 'setup' ? t('auth:setupVaultTitle') : protectedRoute?.screen === 'generator' ? t('vault:generator.title') : protectedRoute?.screen === 'settings' ? t('settings:title') : protectedRoute?.screen === 'health' ? t('vault:health.title') : protectedRoute?.screen === 'confirmations' ? t('vault:mcpConfirmations.title') : protectedRoute?.itemId ? t('vault:detailEyebrow') : protectedRoute ? t('vault:vaultHeading') : pathname === '/login' ? t('auth:loginTitle') : t('common:landingTitle')
     document.title = `${pageTitle} · Sealero`
-  }, [pathname, protectedRoute, t, activeI18n.resolvedLanguage, lockedAfterLogin])
+  }, [pathname, protectedRoute, isAdminPath, t, activeI18n.resolvedLanguage, lockedAfterLogin])
 
   useEffect(() => {
     // Wait for the startup restore before redirecting: without this, a
@@ -753,10 +755,11 @@ function AppShell() {
     }
   }, [clipboardQueue, t])
 
-  // While the startup restore is pending, a protected route shows a loading
+  // While the startup restore is pending, a protected route (and the admin
+  // console, which is not part of the /users/:userId family) shows a loading
   // line instead of flashing the login page for a session that is about to
   // be restored. Public routes (landing, login, register) render at once.
-  if (protectedRoute && !sessionChecked) {
+  if ((protectedRoute || isAdminPath) && !sessionChecked) {
     return <DetailLoading />
   }
 
