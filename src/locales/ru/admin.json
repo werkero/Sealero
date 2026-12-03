@@ -132,7 +132,16 @@
       "role_update": "Обновить роль",
       "role_delete": "Удалить роль",
       "role_assign": "Назначить роль",
-      "role_remove": "Снять роль"
+      "role_remove": "Снять роль",
+      "account": {
+        "self_delete": "Удалён собственный аккаунт",
+        "self_delete_denied": "Удаление собственного аккаунта отклонено"
+      },
+      "db_dump": "Экспорт базы данных",
+      "device_revoke_all": "Отозваны все устройства",
+      "mcp_confirmation_requested": "Запрошено подтверждение MCP",
+      "mcp_get_item": "Получен элемент MCP",
+      "oauth_token_invalid_grant": "Недействительное разрешение OAuth"
     },
     "viewDetails": "Просмотреть подробности",
     "metadataJson": "Метаданные",

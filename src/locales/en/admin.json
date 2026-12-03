@@ -132,7 +132,16 @@
       "role_update": "Update role",
       "role_delete": "Delete role",
       "role_assign": "Assign role",
-      "role_remove": "Remove role"
+      "role_remove": "Remove role",
+      "account": {
+        "self_delete": "Deleted own account",
+        "self_delete_denied": "Own account deletion denied"
+      },
+      "db_dump": "Database export",
+      "device_revoke_all": "Revoked all devices",
+      "mcp_confirmation_requested": "MCP confirmation requested",
+      "mcp_get_item": "MCP item retrieved",
+      "oauth_token_invalid_grant": "OAuth token invalid grant"
     },
     "viewDetails": "View details",
     "metadataJson": "Metadata",

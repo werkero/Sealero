@@ -132,7 +132,16 @@
       "role_update": "Mettre à jour le rôle",
       "role_delete": "Supprimer le rôle",
       "role_assign": "Attribuer un rôle",
-      "role_remove": "Retirer un rôle"
+      "role_remove": "Retirer un rôle",
+      "account": {
+        "self_delete": "Suppression de son propre compte",
+        "self_delete_denied": "Suppression de son propre compte refusée"
+      },
+      "db_dump": "Export de la base de données",
+      "device_revoke_all": "Tous les appareils révoqués",
+      "mcp_confirmation_requested": "Confirmation MCP demandée",
+      "mcp_get_item": "Élément MCP récupéré",
+      "oauth_token_invalid_grant": "Autorisation OAuth invalide"
     },
     "viewDetails": "Voir les détails",
     "metadataJson": "Métadonnées",

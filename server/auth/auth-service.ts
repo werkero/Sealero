@@ -725,7 +725,7 @@ export class AuthService {
           targetUserId: userId,
           action: 'account.self_delete_denied',
           targetType: 'user',
-          metadata: JSON.stringify({}),
+          metadata: JSON.stringify({ email: user.email, roles: protectedRoles }),
           ipAddress: metadata.ipAddress,
           createdAt: now,
         });
@@ -738,7 +738,7 @@ export class AuthService {
         targetUserId: userId,
         action: 'account.self_delete',
         targetType: 'user',
-        metadata: null,
+        metadata: JSON.stringify({ email: user.email }),
         ipAddress: metadata.ipAddress,
         createdAt: now,
       });

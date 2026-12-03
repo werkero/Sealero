@@ -157,7 +157,11 @@ export const ADMIN_AUDIT_ACTIONS = [
   'user_disable',
   'user_enable',
   'user_delete',
+  'account.self_delete',
+  'account.self_delete_denied',
   'device_revoke',
+  'device_revoke_all',
+  'db_dump',
   'settings_update',
   'make_admin',
   'remove_admin',
@@ -166,6 +170,9 @@ export const ADMIN_AUDIT_ACTIONS = [
   'role_delete',
   'role_assign',
   'role_remove',
+  'mcp_confirmation_requested',
+  'mcp_get_item',
+  'oauth_token_invalid_grant',
 ] as const
 
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number]

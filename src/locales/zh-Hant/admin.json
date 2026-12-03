@@ -132,7 +132,16 @@
       "role_update": "更新角色",
       "role_delete": "刪除角色",
       "role_assign": "指派角色",
-      "role_remove": "移除角色"
+      "role_remove": "移除角色",
+      "account": {
+        "self_delete": "刪除自己的賬號",
+        "self_delete_denied": "刪除自己的賬號（被拒絕）"
+      },
+      "db_dump": "匯出數據庫",
+      "device_revoke_all": "撤銷全部裝置",
+      "mcp_confirmation_requested": "MCP 確認請求",
+      "mcp_get_item": "MCP 獲取條目",
+      "oauth_token_invalid_grant": "OAuth 授權無效"
     },
     "viewDetails": "查看詳情",
     "metadataJson": "元數據",

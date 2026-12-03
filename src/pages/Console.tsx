@@ -1169,7 +1169,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
               ]} />
               <div className="grid gap-1.5">
                 <Label>{t('audit.metadataJson')}</Label>
-                <pre className="max-h-[300px] overflow-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap text-muted-foreground">{JSON.stringify(auditDetailRow.metadata, null, 2)}</pre>
+                <pre className="max-h-[300px] overflow-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap text-muted-foreground">{auditDetailRow.metadata === null ? '—' : JSON.stringify(auditDetailRow.metadata, null, 2)}</pre>
               </div>
             </div>
           )}

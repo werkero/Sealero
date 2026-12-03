@@ -132,7 +132,16 @@
       "role_update": "Rolle aktualisieren",
       "role_delete": "Rolle löschen",
       "role_assign": "Rolle zuweisen",
-      "role_remove": "Rolle entfernen"
+      "role_remove": "Rolle entfernen",
+      "account": {
+        "self_delete": "Eigenes Konto gelöscht",
+        "self_delete_denied": "Löschen des eigenen Kontos abgelehnt"
+      },
+      "db_dump": "Datenbank exportiert",
+      "device_revoke_all": "Alle Geräte widerrufen",
+      "mcp_confirmation_requested": "MCP-Bestätigung angefordert",
+      "mcp_get_item": "MCP-Eintrag abgerufen",
+      "oauth_token_invalid_grant": "OAuth-Token: ungültige Berechtigung"
     },
     "viewDetails": "Details anzeigen",
     "metadataJson": "Metadaten",
