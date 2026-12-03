@@ -108,7 +108,7 @@ export function VaultList({ vaultClient, user, items, isAdmin, autoLockMinutes, 
 
   return (
     <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter={filter} vaultClient={vaultClient} isAdmin={isAdmin} title={filter === 'favorites' ? t('vault:favorites') : t('vault:allItems')} topbarEndAction={filter === 'all' ? <Button variant="ghost" size="sm" type="button" aria-label={t('vault:add')} title={t('vault:add')} onClick={() => setCreating(true)}><Plus className="size-5" aria-hidden="true" /><span className="text-[11px]">{t('vault:add')}</span></Button> : undefined} onFilterChange={setFilter} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
-      <div className="w-full space-y-4 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
+      <div className="w-full space-y-4 p-8 max-[760px]:p-4">
         <Dialog open={editorOpen} onOpenChange={(open) => { if (!open) closeEditor() }}>
           <DialogContent className="max-h-[calc(100dvh-4rem)] overflow-y-auto sm:max-w-2xl">
             <DialogHeader>

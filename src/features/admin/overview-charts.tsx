@@ -3,6 +3,7 @@ import {
   Area,
   AreaChart,
   Bar,
+  BarChart,
   CartesianGrid,
   Cell,
   ComposedChart,
@@ -166,11 +167,26 @@ export function MetricSparkline({ values, color }: { readonly values: readonly n
   const data = useMemo(() => values.map((value, index) => ({ index, value })), [values])
   if (data.length < 2) return null
   return (
-    <div className="h-10 w-28 shrink-0 max-[1100px]:w-24">
+    <div className="h-24 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
           <Area type="monotone" dataKey="value" stroke={color} strokeWidth={1.5} fill={color} fillOpacity={0.12} dot={false} isAnimationActive={false} />
         </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+/** Small bar sparkline for a metric card (e.g. cumulative total users). */
+export function MetricBarSparkline({ values, color }: { readonly values: readonly number[]; readonly color: string }) {
+  const data = useMemo(() => values.map((value, index) => ({ index, value })), [values])
+  if (data.length < 2) return null
+  return (
+    <div className="h-24 w-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
+          <Bar dataKey="value" fill={color} radius={[2, 2, 0, 0]} maxBarSize={12} isAnimationActive={false} />
+        </BarChart>
       </ResponsiveContainer>
     </div>
   )

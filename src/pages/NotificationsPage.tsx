@@ -67,7 +67,7 @@ export function NotificationsPage({ vaultClient }: { vaultClient: VaultClient })
   }
 
   return (
-    <div className="w-full space-y-4 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
+    <div className="w-full space-y-4 p-8 max-[760px]:p-4">
       {loadError ? (
         <Alert variant="destructive"><AlertDescription>{t('settings:notificationsLoadFailed')}</AlertDescription></Alert>
       ) : preferences === null ? (

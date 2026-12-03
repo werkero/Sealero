@@ -253,7 +253,7 @@ export function PasswordHealthDashboard({ items, loadItem, onOpenItem }: Passwor
   }
 
   return (
-    <div className="w-full space-y-6 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
+    <div className="w-full space-y-6 p-8 max-[760px]:p-4">
       {items.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">{t('health.emptyVault')}</p>
       ) : phase === 'complete' ? (
@@ -352,7 +352,7 @@ export function PasswordGeneratorPage({ onCopy }: PasswordGeneratorPageProps) {
   }
 
   return (
-    <div className="w-full space-y-4 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
+    <div className="w-full space-y-4 p-8 max-[760px]:p-4">
       <Card>
         <CardHeader>
           <CardTitle id="generator-panel-title">{t('generator.settingsTitle')}</CardTitle>

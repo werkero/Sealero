@@ -41,6 +41,7 @@ import {
 } from '../features/admin/contract'
 import {
   cumulativeTotals,
+  MetricBarSparkline,
   MetricSparkline,
   OverviewTrendChart,
   percentChange,
@@ -749,14 +750,14 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       label: string
       detail: string
       value: string
-      Icon: typeof UsersIcon
+      chart: 'bar' | 'area'
       sparkline: readonly number[] | null
       sparkColor: string
       delta: React.ReactNode
     }[] = [
       {
         key: 'totalUsers', label: t('overview.totalUsers'), detail: t('overview.allTime'),
-        value: overview === null ? '—' : String(overview.total_users), Icon: UsersIcon,
+        value: overview === null ? '—' : String(overview.total_users), chart: 'bar',
         sparkline: totalSpark, sparkColor: 'var(--primary)',
         delta: days.length === 0 ? null : (
           <span className="inline-flex items-center gap-1 text-xs">
@@ -769,13 +770,13 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       },
       {
         key: 'todayNewUsers', label: t('overview.todayNewUsers'), detail: t('overview.utcDay'),
-        value: overview === null ? '—' : String(overview.today_new_users), Icon: UserPlus,
+        value: overview === null ? '—' : String(overview.today_new_users), chart: 'area',
         sparkline: newSpark, sparkColor: 'var(--primary)',
         delta: deltaBadge(newDelta, t('overview.vsYesterday')),
       },
       {
         key: 'todayActiveUsers', label: t('overview.todayActiveUsers'), detail: t('overview.utcDay'),
-        value: overview === null ? '—' : String(overview.today_active_users), Icon: Activity,
+        value: overview === null ? '—' : String(overview.today_active_users), chart: 'area',
         sparkline: activeSpark, sparkColor: 'oklch(0.6 0.14 162)',
         delta: deltaBadge(activeDelta, t('overview.vsYesterday')),
       },
@@ -785,22 +786,23 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
         {overviewError ? <Alert variant="destructive"><AlertDescription>{overviewError}</AlertDescription></Alert> : null}
 
         <section className="grid grid-cols-3 gap-4 max-[760px]:grid-cols-1" aria-label={t('overview.metricsLabel')}>
-          {metrics.map(({ key, label, detail, value, Icon, sparkline, sparkColor, delta }) => (
-            <Card className="gap-0 p-4" key={key}>
-              <div className="flex w-full items-start justify-between gap-2">
-                <span className="text-xs font-medium leading-snug text-muted-foreground">{label}</span>
-                <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              </div>
-              <strong className="mt-4 text-3xl font-semibold tabular-nums tracking-tight text-foreground">{overviewLoading && overview === null ? t('loading') : value}</strong>
-              <span className="mt-1 flex min-h-4 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                {delta}
-                {delta ? null : <span>{detail}</span>}
-              </span>
-              {sparkline !== null && sparkline.length >= 2 ? (
-                <div className="mt-2 h-8 w-full">
-                  <MetricSparkline values={sparkline} color={sparkColor} />
+          {metrics.map(({ key, label, detail, value, chart, sparkline, sparkColor, delta }) => (
+            <Card className="h-[148px] gap-0 p-5" key={key}>
+              <div className="flex items-center gap-4">
+                <div className="shrink-0">
+                  <span className="text-sm font-medium leading-snug text-foreground">{label}</span>
+                  <strong className="mt-2 block text-4xl font-semibold tabular-nums tracking-tight text-foreground">{overviewLoading && overview === null ? t('loading') : value}</strong>
+                  <span className="mt-3 flex min-h-4 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                    {delta}
+                    {delta ? null : <span>{detail}</span>}
+                  </span>
                 </div>
-              ) : null}
+                <div className="min-w-0 flex-1">
+                  {sparkline !== null && sparkline.length >= 2 ? (
+                    chart === 'bar' ? <MetricBarSparkline values={sparkline} color={sparkColor} /> : <MetricSparkline values={sparkline} color={sparkColor} />
+                  ) : null}
+                </div>
+              </div>
             </Card>
           ))}
         </section>
@@ -1485,7 +1487,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
         </DropdownMenuItem>
       </>)}
     >
-      <div className="min-w-0 px-[clamp(20px,4vw,54px)] pb-[26px] pt-[34px] max-[760px]:px-4 max-[760px]:pb-5 max-[760px]:pt-6">
+      <div className="min-w-0 p-8 max-[760px]:p-4">
         {section === 'overview' ? renderOverview() : section === 'users' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Users adminClient={adminClient} currentUserId={currentUserId} onDetailBack={setUserDetailBack} /></Suspense> : section === 'roles' ? renderRoles() : section === 'settings' ? (settingsView === 'dump' ? renderSettingsDump() : settingsView === 'smtp' ? renderSettingsSmtp() : renderSettingsGeneral()) : section === 'security' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Security adminClient={adminClient} view={securityView} /></Suspense> : section === 'health' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Health adminClient={adminClient} /></Suspense> : section === 'errors' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Errors adminClient={adminClient} canManage={can('settings:manage')} /></Suspense> : section === 'announcements' ? <Suspense fallback={<p className="inline-flex items-center rounded-[5px] bg-muted px-1.5 py-[3px] text-[12px] font-[550] text-muted-foreground" role="status">{t('loading')}</p>}><Announcements adminClient={adminClient} canManage={can('settings:manage')} onDetailBack={setAnnouncementDetailBack} createRequestKey={announcementCreateKey} /></Suspense> : renderAudit()}
       </div>
     </BackendShell>

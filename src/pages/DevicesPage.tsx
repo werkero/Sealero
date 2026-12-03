@@ -61,7 +61,7 @@ export function DevicesPage({ vaultClient }: { vaultClient: VaultClient }) {
   const confirmDevice = devices?.find((device) => device.id === confirmId) ?? null
 
   return (
-    <div className="w-full space-y-4 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
+    <div className="w-full space-y-4 p-8 max-[760px]:p-4">
       {loadError ? (
         <Card>
           <CardContent className="flex flex-wrap items-center justify-between gap-3">

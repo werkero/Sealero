@@ -54,77 +54,79 @@
   -moz-osx-font-smoothing: grayscale;
   font-optical-sizing: auto;
   font-weight: 400;
-  /* shadcn/ui theme tokens */
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.388 0.195 264.0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.001 286.375);
-  --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.388 0.195 264.0);
-  --chart-1: oklch(0.785 0.115 274.713);
-  --chart-2: oklch(0.585 0.233 277.117);
-  --chart-3: oklch(0.511 0.262 276.966);
-  --chart-4: oklch(0.457 0.24 277.023);
-  --chart-5: oklch(0.398 0.195 277.366);
-  --sidebar: oklch(0.955 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.388 0.195 264.0);
-  --sidebar-primary-foreground: oklch(0.97 0.014 254.604);
-  --sidebar-accent: oklch(0.94 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  /* shadcn/ui theme tokens — Sealero Design System (SKILL/sealero-design-system/SKILL.md).
+     Hex values are the design tokens verbatim; light and dark differ only in
+     surface/text/border, the primary blue #2563EB is shared. */
+  --radius: 0.75rem;
+  --background: #F1F5F9;
+  --foreground: #0F172A;
+  --card: #FFFFFF;
+  --card-foreground: #0F172A;
+  --popover: #FFFFFF;
+  --popover-foreground: #0F172A;
+  --primary: #2563EB;
+  --primary-foreground: #FFFFFF;
+  --secondary: #E8EEF7;
+  --secondary-foreground: #0F172A;
+  --muted: #E8EEF7;
+  --muted-foreground: #475569;
+  --accent: #E8EEF7;
+  --accent-foreground: #0F172A;
+  --destructive: #DC2626;
+  --destructive-foreground: #FFFFFF;
+  --border: #E2E8F0;
+  --input: #E2E8F0;
+  --ring: #2563EB;
+  --chart-1: #2563EB;
+  --chart-2: #16A34A;
+  --chart-3: #D97706;
+  --chart-4: #DC2626;
+  --chart-5: #475569;
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #0F172A;
+  --sidebar-primary: #2563EB;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #E8EEF7;
+  --sidebar-accent-foreground: #0F172A;
+  --sidebar-border: #E2E8F0;
+  --sidebar-ring: #2563EB;
 }
 
-/* shadcn/ui dark theme tokens: same data-theme system as app.css.
-   Surfaces use the backend's dark palette (oklch); --primary is the
-   brand blue lifted one step (#4479F5) so it stays readable on dark
-   backgrounds. The landing and auth pages follow this same palette. */
+/* shadcn/ui dark theme tokens: Sealero Design System dark palette.
+   Same data-theme system as app.css; --primary stays #2563EB in both themes. */
 [data-theme="dark"] {
-  --background: oklch(0.205 0.012 270.8);
-  --foreground: oklch(0.955 0.006 264.5);
-  --card: oklch(0.235 0.014 267.0);
-  --card-foreground: oklch(0.955 0.006 264.5);
-  --popover: oklch(0.235 0.014 267.0);
-  --popover-foreground: oklch(0.955 0.006 264.5);
-  --primary: oklch(0.608 0.195 264.0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.260 0.018 266.3);
-  --secondary-foreground: oklch(0.955 0.006 264.5);
-  --muted: oklch(0.260 0.018 266.3);
-  --muted-foreground: oklch(0.774 0.022 261.8);
-  --accent: oklch(0.260 0.018 266.3);
-  --accent-foreground: oklch(0.955 0.006 264.5);
-  --border: oklch(0.345 0.024 268.6);
-  --input: oklch(0.345 0.024 268.6);
-  --ring: oklch(0.608 0.195 264.0);
-  --chart-1: oklch(0.785 0.115 274.713);
-  --chart-2: oklch(0.585 0.233 277.117);
-  --chart-3: oklch(0.511 0.262 276.966);
-  --chart-4: oklch(0.457 0.24 277.023);
-  --chart-5: oklch(0.398 0.195 277.366);
-  --sidebar: oklch(0.175 0.01 270);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.608 0.195 264.0);
-  --sidebar-primary-foreground: oklch(0.97 0.014 254.604);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: #0D0F14;
+  --foreground: #F8FAFC;
+  --card: #181C25;
+  --card-foreground: #F8FAFC;
+  --popover: #181C25;
+  --popover-foreground: #F8FAFC;
+  --primary: #2563EB;
+  --primary-foreground: #FFFFFF;
+  --secondary: #222938;
+  --secondary-foreground: #F8FAFC;
+  --muted: #222938;
+  --muted-foreground: #AAB3C2;
+  --accent: #222938;
+  --accent-foreground: #F8FAFC;
+  --border: #252B38;
+  --input: #252B38;
+  --ring: #2563EB;
+  --destructive: #F87171;
+  --destructive-foreground: #0F172A;
+  --chart-1: #2563EB;
+  --chart-2: #22C55E;
+  --chart-3: #FBBF24;
+  --chart-4: #F87171;
+  --chart-5: #AAB3C2;
+  --sidebar: #181C25;
+  --sidebar-foreground: #F8FAFC;
+  --sidebar-primary: #2563EB;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #222938;
+  --sidebar-accent-foreground: #F8FAFC;
+  --sidebar-border: #252B38;
+  --sidebar-ring: #2563EB;
 }
 
 @layer base {

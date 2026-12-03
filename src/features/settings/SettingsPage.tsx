@@ -153,7 +153,7 @@ export function SettingsPage({ user, onRequestDeleteCode, onDeleteAccount, onLog
   }, [loginPasswordBusy, currentLoginPassword, newLoginPassword, confirmLoginPassword, onChangeLoginPassword, resetLoginPasswordForm])
 
   return (
-    <div className="w-full space-y-6 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
+    <div className="w-full space-y-6 p-8 max-[760px]:p-4">
       <Card aria-labelledby="settings-avatar-title">
         <CardHeader>
           <div className="flex items-start justify-between gap-4">

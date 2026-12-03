@@ -134,7 +134,7 @@ export function ItemDetail({ vaultClient, user, item, items, isAdmin, autoLockMi
           <Button variant="outline" type="button" onClick={() => setEditing(false)} disabled={editorSaving}>{t('vault:cancelEdit')}</Button>
         </div>
       } onFilterChange={backToVault} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
-        <div className="w-full space-y-4 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
+        <div className="w-full space-y-4 p-8 max-[760px]:p-4">
           <ItemEditor
             initial={item}
             onSave={async (input) => {
@@ -163,7 +163,7 @@ export function ItemDetail({ vaultClient, user, item, items, isAdmin, autoLockMi
         </button>
       </div>
     } onFilterChange={backToVault} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
-      <div className="w-full space-y-4 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
+      <div className="w-full space-y-4 p-8 max-[760px]:p-4">
         <div className="flex items-start gap-4">
           <span className={`grid size-[54px] shrink-0 place-items-center rounded-[15px] text-xl font-bold ${iconTone(item.icon)}`}>{item.icon}</span>
           <div className="min-w-0 flex-1">

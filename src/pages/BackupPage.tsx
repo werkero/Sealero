@@ -150,7 +150,7 @@ export function BackupPage({ user, items, loadItem, onExportBackup, onExportBack
   }, [plaintextBusy, items, loadItem])
 
   return (
-    <div className="w-full space-y-6 px-[clamp(20px,4vw,48px)] pb-10 pt-8">
+    <div className="w-full space-y-6 p-8 max-[760px]:p-4">
       <Card aria-labelledby="settings-export-title">
         <CardHeader>
           <CardTitle id="settings-export-title" className="scroll-mt-16 text-lg tracking-tight">{t('backup:exportTitle')}</CardTitle>

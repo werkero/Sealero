@@ -157,15 +157,15 @@ export function BackendShell({ user, nav, bottom, menu, title, topbarAction, top
           </SidebarMenu>
         </SidebarFooter>
       </Sidebar>
-      <SidebarInset className="bg-sidebar">
-        <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-sidebar px-4">
+      <SidebarInset className="bg-background">
+        <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-background px-8 max-[760px]:px-4">
           <SidebarTrigger className="-ml-1 md:hidden" />
           {topbarAction}
           {title ? <>
             <SidebarSeparator orientation="vertical" className="mr-2 h-4 md:hidden" />
-            <span className="absolute left-1/2 top-1/2 max-w-[70%] -translate-x-1/2 -translate-y-1/2 truncate text-sm font-medium">{title}</span>
+            <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
           </> : null}
-          {topbarEndAction ? <span className="ml-auto flex items-center">{topbarEndAction}</span> : null}
+          {topbarEndAction ? <span className="ml-auto flex shrink-0 items-center">{topbarEndAction}</span> : null}
         </header>
         <div className="flex min-w-0 flex-1 flex-col">{children}</div>
       </SidebarInset>
