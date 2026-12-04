@@ -472,3 +472,149 @@ export interface AdminUserListItem {
   readonly last_login_at: string | null
   readonly ciphertext_total_bytes: number
 }
+
+/** One subscription from GET /v1/admin/billing/subscriptions. */
+export interface AdminBillingSubscription {
+  readonly id: string
+  readonly user_id: string
+  readonly user_email: string
+  readonly provider: string
+  readonly provider_subscription_id: string | null
+  readonly plan_code: string
+  readonly status: 'active' | 'past_due' | 'expired' | 'failed'
+  readonly current_period_start: string | null
+  readonly current_period_end: string | null
+  readonly cancel_at_period_end: boolean
+  readonly source: string
+  readonly created_at: string
+}
+
+export interface AdminBillingSubscriptionsResponse {
+  readonly subscriptions: readonly AdminBillingSubscription[]
+  readonly total_count: number
+  readonly has_more: boolean
+  readonly next_cursor: string | null
+}
+
+/** One payment from GET /v1/admin/billing/payments. */
+export interface AdminBillingPayment {
+  readonly id: string
+  readonly user_id: string
+  readonly user_email: string
+  readonly subscription_id: string | null
+  readonly provider: string
+  readonly provider_payment_id: string | null
+  readonly amount_cents: number
+  readonly currency: string
+  readonly status: 'succeeded' | 'failed' | 'refunded' | 'processing'
+  readonly charge_type: 'new' | 'renewal' | 'plan_change'
+  readonly paid_at: string | null
+}
+
+export interface AdminBillingPaymentsResponse {
+  readonly payments: readonly AdminBillingPayment[]
+  readonly total_count: number
+  readonly has_more: boolean
+  readonly next_cursor: string | null
+}
+
+/** One plan price from GET /v1/admin/billing/plan-prices. */
+export interface AdminBillingPlanPrice {
+  readonly id: string
+  readonly plan_code: string
+  readonly provider: string
+  readonly interval: 'month' | 'year'
+  readonly provider_product_id: string | null
+  readonly provider_price_id: string | null
+  readonly amount_cents: number
+  readonly currency: string
+  readonly is_active: boolean
+}
+
+export interface AdminBillingPlanPricesResponse {
+  readonly prices: readonly AdminBillingPlanPrice[]
+}
+
+export interface AdminBillingPlanPriceResponse {
+  readonly price: AdminBillingPlanPrice
+}
+
+/** One billing provider row from GET /v1/admin/billing/providers. */
+export interface AdminBillingProvider {
+  readonly provider: string
+  readonly mode: 'test' | 'live'
+  readonly is_active: boolean
+  readonly display_name: string
+  readonly api_key_configured: boolean
+  readonly webhook_secret_configured: boolean
+  readonly webhook_secret_prev_configured: boolean
+}
+
+export interface AdminBillingProvidersResponse {
+  readonly providers: readonly AdminBillingProvider[]
+}
+
+export interface AdminBillingProviderResponse {
+  readonly provider: AdminBillingProvider
+}
+
+/** One Dodo product from GET /v1/admin/billing/dodo-products. */
+export interface AdminBillingDodoProduct {
+  readonly product_id: string
+  readonly name: string
+  readonly price_cents: number
+  readonly currency: string
+  readonly is_recurring: boolean
+  readonly metadata: {
+    readonly plan_code?: string
+    readonly interval?: string
+  }
+}
+
+export interface AdminBillingDodoProductsResponse {
+  readonly products: readonly AdminBillingDodoProduct[]
+}
+
+/** One gift code from GET /v1/admin/billing/gift-codes. */
+export interface AdminBillingGiftCode {
+  readonly id: string
+  readonly code: string
+  readonly plan_code: string
+  readonly interval: string
+  readonly status: 'unused' | 'redeemed' | 'expired' | 'revoked'
+  readonly created_at: string
+  readonly expires_at: string | null
+  readonly redeemed_by: string | null
+  readonly redeemed_by_email: string | null
+  readonly redeemed_at: string | null
+}
+
+export interface AdminBillingGiftCodesResponse {
+  readonly gift_codes: readonly AdminBillingGiftCode[]
+  readonly total_count: number
+  readonly has_more: boolean
+  readonly next_cursor: string | null
+}
+
+export interface AdminBillingGiftCodeResponse {
+  readonly gift_code: AdminBillingGiftCode
+}
+
+export interface AdminBillingGiftCodesCreateResponse {
+  readonly gift_codes: readonly AdminBillingGiftCode[]
+}
+
+export const ADMIN_BILLING_SUBSCRIPTION_FILTER_OPTIONS = {
+  status: ['all', 'active', 'past_due', 'expired', 'failed'],
+  plan: ['all', 'free', 'pro', 'cloud'],
+  provider: ['all', 'dodo', 'gift'],
+} as const
+
+export const ADMIN_BILLING_PAYMENT_FILTER_OPTIONS = {
+  status: ['all', 'succeeded', 'failed', 'refunded', 'processing'],
+  chargeType: ['all', 'new', 'renewal', 'plan_change'],
+} as const
+
+export const ADMIN_BILLING_GIFT_CODE_FILTER_OPTIONS = {
+  status: ['all', 'unused', 'redeemed', 'expired', 'revoked'],
+} as const

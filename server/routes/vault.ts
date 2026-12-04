@@ -3,7 +3,9 @@ import type { Context } from 'hono';
 import { ApiError } from '../app.js';
 import type { AuthenticatedEnvironment } from '../middleware/authentication.js';
 import type { VaultItemInput, VaultPayload, VaultStore } from '../vault/types.js';
-import { isVaultPayloadFields } from '../vault/validation.js';
+import { isVaultPayloadFields, vaultPayloadByteLength } from '../vault/validation.js';
+import { checkStorageQuota } from '../billing/entitlements.js';
+import type { BillingStore } from '../billing/types.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAYLOAD_KEYS = [
@@ -52,8 +54,38 @@ function requireUuid(value: string): void {
   if (!UUID_PATTERN.test(value)) throw invalidPathId();
 }
 
+/**
+ * Storage-quota gate for item create/update (SD §5.1). Fail-open: a quota
+ * check that itself fails (plan or usage unreadable) is logged and lets
+ * the write through, so users are never locked out by a billing read
+ * failure. Only an over-quota write is rejected, with 402
+ * `storage_quota_exceeded`. Deletes and reads are never gated.
+ */
+async function requireStorageQuota(
+  store: VaultStore & BillingStore,
+  userId: string,
+  additionalBytes: number,
+  now: Date,
+): Promise<void> {
+  let result: { readonly allowed: boolean; readonly usageBytes: number; readonly limitBytes: number };
+  try {
+    result = await checkStorageQuota(store, userId, additionalBytes, now);
+  } catch (error) {
+    console.error(JSON.stringify({
+      level: 'error',
+      event: 'storage_quota_check_failed',
+      error: error instanceof Error ? error.message : 'unknown error',
+    }));
+    return;
+  }
+  if (!result.allowed) {
+    throw new ApiError(402, 'storage_quota_exceeded',
+      `Storage quota exceeded (${result.usageBytes}/${result.limitBytes} bytes used). Upgrade your plan for more storage.`);
+  }
+}
+
 export function createVaultRoutes(
-  store: VaultStore,
+  store: VaultStore & BillingStore,
   policyVersion: string,
   now: () => Date = () => new Date(),
 ): Hono<AuthenticatedEnvironment> {
@@ -126,6 +158,7 @@ export function createVaultRoutes(
       domain_hmac: body['domain_hmac'],
     };
     const auth = context.get('auth');
+    await requireStorageQuota(store, auth.sub, vaultPayloadByteLength(body), now());
     const result = await store.createVaultItem(auth.sub, auth.device_id, input);
     if (result.kind === 'deleted') {
       throw new ApiError(410, 'item_deleted', 'This item ID has already been deleted.');
@@ -160,6 +193,13 @@ export function createVaultRoutes(
       domain_hmac: body['domain_hmac'],
     };
     const auth = context.get('auth');
+    // Updates are gated on the size delta, so shrinking an item (or an
+    // edit that stays within quota) is never blocked. A missing item
+    // skips the check and lets updateVaultItem answer 404/410 below.
+    const oldSize = await store.getVaultItemByteLength(auth.sub, itemId);
+    if (oldSize !== null) {
+      await requireStorageQuota(store, auth.sub, vaultPayloadByteLength(body) - oldSize, now());
+    }
     const result = await store.updateVaultItem(auth.sub, auth.device_id, itemId, body['base_version'], input);
     if (result.kind === 'not_found') {
       throw new ApiError(404, 'not_found', 'The requested resource was not found.');

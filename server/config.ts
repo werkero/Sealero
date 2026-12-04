@@ -19,6 +19,7 @@ export const ENVIRONMENT_VARIABLE_NAMES = [
   'SMTP_FROM',
   'SMTP_SECURE',
   'TOMBSTONE_CLEANUP_SECRET',
+  'APP_KEY',
 ] as const satisfies readonly string[];
 
 export type EnvironmentVariableName = (typeof ENVIRONMENT_VARIABLE_NAMES)[number];
@@ -27,6 +28,13 @@ export interface AppConfig {
   readonly serverName: string;
   /** Only non-secret values are retained here; SMTP_PASS is represented by a configured flag. */
   readonly adminSettingsEnvironment?: AdminSettingsEnvironment;
+  /**
+   * Decoded APP_KEY (32 bytes) when configured: the framework-wide symmetric
+   * encryption key for server-side stored secrets (billing provider keys).
+   * Absent when APP_KEY is missing or not base64 of 32 bytes; that must not
+   * fail startup — billing encryption fails closed at the call site instead.
+   */
+  readonly appKey?: Buffer;
 }
 
 /** Reads only configuration whose behavior is specified for this scaffold. */
@@ -58,6 +66,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const hasAdminSettingsEnvironment = rawServerName !== undefined || [
     'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM', 'SMTP_SECURE',
   ].some((name) => env[name] !== undefined);
+  let appKey: Buffer | undefined;
+  const rawAppKey = env['APP_KEY'];
+  if (rawAppKey !== undefined) {
+    const decoded = Buffer.from(rawAppKey.trim(), 'base64');
+    if (decoded.length === 32) {
+      appKey = decoded;
+    }
+  }
   return {
     serverName,
     ...(hasAdminSettingsEnvironment ? {
@@ -66,5 +82,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         smtpPassConfigured: (env['SMTP_PASS']?.length ?? 0) > 0,
       },
     } : {}),
+    ...(appKey !== undefined ? { appKey } : {}),
   };
 }

@@ -19,7 +19,7 @@ function errorCode(error: unknown): string | null {
 }
 
 /** Create/edit form for one vault item, as a shadcn Card. */
-export function ItemEditor({ initial, onSave, onCancel, bare, onSavingChange }: {
+export function ItemEditor({ initial, onSave, onCancel, bare, onSavingChange, userId, onNavigate }: {
   /** Null for a new item; the loaded item when editing (passkey is preserved, not edited). */
   initial: VaultItem | null
   onSave: (input: VaultItemInput) => Promise<void>
@@ -28,8 +28,12 @@ export function ItemEditor({ initial, onSave, onCancel, bare, onSavingChange }: 
   bare?: boolean
   /** Reports the saving state, so a parent that renders Save/Cancel outside the form can disable them. */
   onSavingChange?: (saving: boolean) => void
+  /** The owner's id, for the storage-quota upgrade link; without it the quota note shows without a link. */
+  userId?: string
+  /** Navigates to the billing page when the user taps the quota upgrade link. */
+  onNavigate?: (path: string) => void
 }) {
-  const { t } = useTranslation(['common', 'vault'])
+  const { t } = useTranslation(['common', 'vault', 'billing'])
   const [name, setName] = useState(initial?.name ?? '')
   const [url, setUrl] = useState(initial?.url ?? '')
   const [username, setUsername] = useState(initial?.username ?? '')
@@ -44,6 +48,8 @@ export function ItemEditor({ initial, onSave, onCancel, bare, onSavingChange }: 
   const [mnemonicText, setMnemonicText] = useState(initial?.mnemonic?.join(' ') ?? '')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  /** Kept apart from saveError: a full plan shows an upgrade link, not a generic failure. */
+  const [quotaExceeded, setQuotaExceeded] = useState(false)
 
   useEffect(() => {
     onSavingChange?.(saving)
@@ -56,6 +62,7 @@ export function ItemEditor({ initial, onSave, onCancel, bare, onSavingChange }: 
     if (!trimmedName) return
     setSaving(true)
     setSaveError(null)
+    setQuotaExceeded(false)
     const input: VaultItemInput = {
       name: trimmedName,
       url: url.trim(),
@@ -76,7 +83,11 @@ export function ItemEditor({ initial, onSave, onCancel, bare, onSavingChange }: 
     try {
       await onSave(input)
     } catch (error) {
-      setSaveError(errorCode(error) === 'conflict' ? t('vault:conflictMessage') : t('vault:saveFailed'))
+      if (errorCode(error) === 'storage_quota_exceeded') {
+        setQuotaExceeded(true)
+      } else {
+        setSaveError(errorCode(error) === 'conflict' ? t('vault:conflictMessage') : t('vault:saveFailed'))
+      }
       setSaving(false)
     }
   }
@@ -148,6 +159,21 @@ export function ItemEditor({ initial, onSave, onCancel, bare, onSavingChange }: 
   )
 
   const saveErrorAlert = saveError ? <Alert variant="destructive"><AlertDescription>{saveError}</AlertDescription></Alert> : null
+  const quotaAlert = quotaExceeded ? (
+    <Alert variant="destructive">
+      <AlertDescription>
+        {t('billing:quota.exceeded')}
+        {userId && onNavigate ? (
+          <>
+            {' '}
+            <button type="button" onClick={() => onNavigate(`/users/${userId}/billing`)} className="cursor-pointer border-0 bg-transparent p-0 font-medium text-destructive underline underline-offset-2 hover:text-destructive/80">
+              {t('billing:quota.upgrade')}
+            </button>
+          </>
+        ) : null}
+      </AlertDescription>
+    </Alert>
+  ) : null
   const actions = (
     <div className="flex gap-2">
       <Button type="submit" disabled={saving}>{t('vault:saveItem')}</Button>
@@ -168,6 +194,7 @@ export function ItemEditor({ initial, onSave, onCancel, bare, onSavingChange }: 
         </div>
         <div className="sm:col-span-2">
           {saveErrorAlert}
+          {quotaAlert}
           {actions}
         </div>
       </form>
@@ -197,6 +224,7 @@ export function ItemEditor({ initial, onSave, onCancel, bare, onSavingChange }: 
             <CardContent className="grid gap-4">{categoryFields}</CardContent>
           </Card>
           {saveErrorAlert}
+          {quotaAlert}
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <Card>

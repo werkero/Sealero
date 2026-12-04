@@ -43,6 +43,7 @@
   "pricingProPrice": "$5",
   "pricingProPeriod": "/ месяц",
   "pricingProYearly": "или $49 / год",
+  "pricingYearlyWithAmount": "или {{amount}} / год",
   "pricingProDesc": "Официальная версия. Сервер не нужен.",
   "pricingProF1": "Всё из тарифа Free",
   "pricingProF2": "1 ГБ хранилища",

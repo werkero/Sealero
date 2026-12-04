@@ -95,6 +95,15 @@ import type {
   AdminSecurityTrend,
   AdminSecurityTrendDay,
   AdminSettingKey,
+  AdminBillingGiftCode,
+  AdminBillingGiftCodeQuery,
+  AdminBillingPayment,
+  AdminBillingPaymentQuery,
+  AdminBillingPlanPrice,
+  AdminBillingProvider,
+  AdminBillingStore,
+  AdminBillingSubscription,
+  AdminBillingSubscriptionQuery,
 } from '../admin/types.js';
 import { ADMIN_SETTING_KEYS } from '../admin/types.js';
 import type {
@@ -109,6 +118,18 @@ import type {
   OAuthAuthorizationRotation,
   OAuthStore,
 } from '../oauth/types.js';
+import type {
+  BillingGiftRedeemOutcome,
+  BillingPayment,
+  BillingPaymentCursor,
+  BillingPaymentPage,
+  BillingPlan,
+  BillingPlanPrice,
+  BillingProviderRow,
+  BillingStore,
+  BillingSubscription,
+  BillingSubscriptionUpsert,
+} from '../billing/types.js';
 
 export interface SqlResult<Row> {
   readonly rows: readonly Row[];
@@ -878,7 +899,9 @@ class SqlAuthTransaction implements AuthTransaction {
          ('security:read', 'security', '看安全中心'),
          ('health:read', 'health', '看系统健康与任务'),
          ('errors:read', 'errors', '看错误日志'),
-         ('errors:resolve', 'errors', '处理、重开错误日志')
+         ('errors:resolve', 'errors', '处理、重开错误日志'),
+         ('billing:read', 'billing', '看计费订阅、支付记录、价格与赠礼码'),
+         ('billing:manage', 'billing', '改价格、支付商密钥与赠礼码')
        ON CONFLICT (key) DO NOTHING`,
     );
     await this.connection.query(
@@ -1483,8 +1506,337 @@ export interface SqlAuthStoreOptions {
 }
 
 /** SQL implementation; the host supplies a transactional PostgreSQL-compatible driver. */
+
+function billingDate(value: Date | string | null): Date {
+  if (value === null) throw new Error('Database returned a null billing timestamp.');
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) throw new Error('Database returned an invalid billing timestamp.');
+  return date;
+}
+
+function billingNullableDate(value: Date | string | null): Date | null {
+  if (value === null) return null;
+  return billingDate(value);
+}
+
+function billingPlanCode(value: string): BillingPlan['code'] {
+  if (value === 'free' || value === 'pro' || value === 'cloud') return value;
+  throw new Error('Database returned an unknown plan code.');
+}
+
+interface BillingPlanRow extends Record<string, unknown> {
+  code: string;
+  name: string;
+  storage_limit_bytes: string | number | bigint;
+  mcp_monthly_limit: number | null;
+  browser_extension: boolean;
+  is_active: boolean;
+  sort_order: number;
+}
+
+function mapBillingPlan(row: BillingPlanRow): BillingPlan {
+  return {
+    code: billingPlanCode(row.code),
+    name: row.name,
+    storageLimitBytes: adminInteger(row.storage_limit_bytes),
+    mcpMonthlyLimit: row.mcp_monthly_limit,
+    browserExtension: row.browser_extension,
+    isActive: row.is_active,
+    sortOrder: row.sort_order,
+  };
+}
+
+interface BillingPlanPriceRow extends Record<string, unknown> {
+  id: string;
+  plan_code: string;
+  provider: string;
+  interval: string;
+  provider_product_id: string | null;
+  provider_price_id: string | null;
+  amount_cents: number;
+  currency: string;
+  is_active: boolean;
+}
+
+function mapBillingPlanPrice(row: BillingPlanPriceRow): BillingPlanPrice {
+  if (row.interval !== 'month' && row.interval !== 'year') {
+    throw new Error('Database returned an unknown billing interval.');
+  }
+  return {
+    id: row.id,
+    planCode: billingPlanCode(row.plan_code),
+    provider: row.provider,
+    interval: row.interval,
+    providerProductId: row.provider_product_id,
+    providerPriceId: row.provider_price_id,
+    amountCents: row.amount_cents,
+    currency: row.currency,
+    isActive: row.is_active,
+  };
+}
+
+interface BillingProviderRowDb extends Record<string, unknown> {
+  provider: string;
+  mode: string;
+  is_active: boolean;
+  api_key_enc: string | null;
+  webhook_secret_enc: string | null;
+  webhook_secret_prev_enc: string | null;
+  display_name: string | null;
+}
+
+function mapBillingProviderRow(row: BillingProviderRowDb): BillingProviderRow {
+  if (row.mode !== 'test' && row.mode !== 'live') {
+    throw new Error('Database returned an unknown billing provider mode.');
+  }
+  return {
+    provider: row.provider,
+    mode: row.mode,
+    isActive: row.is_active,
+    apiKeyEnc: row.api_key_enc,
+    webhookSecretEnc: row.webhook_secret_enc,
+    webhookSecretPrevEnc: row.webhook_secret_prev_enc,
+    displayName: row.display_name,
+  };
+}
+
+interface BillingSubscriptionRow extends Record<string, unknown> {
+  id: string;
+  user_id: string;
+  provider: string;
+  provider_customer_id: string | null;
+  provider_subscription_id: string;
+  plan_code: string;
+  status: string;
+  current_period_start: Date | string;
+  current_period_end: Date | string;
+  cancel_at_period_end: boolean;
+  source: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+}
+
+function mapBillingSubscription(row: BillingSubscriptionRow): BillingSubscription {
+  if (
+    row.status !== 'active' && row.status !== 'past_due' &&
+    row.status !== 'expired' && row.status !== 'failed'
+  ) {
+    throw new Error('Database returned an unknown subscription status.');
+  }
+  if (row.source !== 'checkout' && row.source !== 'gift') {
+    throw new Error('Database returned an unknown subscription source.');
+  }
+  return {
+    id: row.id,
+    userId: row.user_id,
+    provider: row.provider as BillingSubscription['provider'],
+    providerCustomerId: row.provider_customer_id,
+    providerSubscriptionId: row.provider_subscription_id,
+    planCode: billingPlanCode(row.plan_code),
+    status: row.status,
+    currentPeriodStart: billingDate(row.current_period_start),
+    currentPeriodEnd: billingDate(row.current_period_end),
+    cancelAtPeriodEnd: row.cancel_at_period_end,
+    source: row.source,
+    createdAt: billingDate(row.created_at),
+    updatedAt: billingDate(row.updated_at),
+  };
+}
+
+const BILLING_SUBSCRIPTION_COLUMNS = `id, user_id, provider, provider_customer_id,
+  provider_subscription_id, plan_code, status, current_period_start,
+  current_period_end, cancel_at_period_end, source, created_at, updated_at`;
+
+interface BillingPaymentRow extends Record<string, unknown> {
+  id: string;
+  subscription_id: string | null;
+  provider: string;
+  provider_payment_id: string;
+  amount_cents: number;
+  currency: string;
+  status: string;
+  charge_type: string;
+  paid_at: Date | string | null;
+}
+
+function mapBillingPayment(row: BillingPaymentRow): BillingPayment {
+  if (row.status !== 'succeeded' && row.status !== 'failed' && row.status !== 'refunded' && row.status !== 'processing') {
+    throw new Error('Database returned an unknown payment status.');
+  }
+  if (row.charge_type !== 'new' && row.charge_type !== 'renewal' && row.charge_type !== 'plan_change') {
+    throw new Error('Database returned an unknown payment charge type.');
+  }
+  return {
+    id: row.id,
+    subscriptionId: row.subscription_id,
+    provider: row.provider,
+    providerPaymentId: row.provider_payment_id,
+    amountCents: row.amount_cents,
+    currency: row.currency,
+    status: row.status,
+    chargeType: row.charge_type,
+    paidAt: billingNullableDate(row.paid_at),
+  };
+}
+
+/** Admin billing list rows (SD §5.2): snake_case, as returned by the admin API. */
+
+interface AdminBillingSubscriptionRow extends Record<string, unknown> {
+  id: string;
+  user_id: string;
+  user_email: string;
+  provider: string;
+  provider_subscription_id: string;
+  plan_code: string;
+  status: string;
+  current_period_start: Date | string;
+  current_period_end: Date | string;
+  cancel_at_period_end: boolean;
+  source: string;
+  created_at: Date | string;
+}
+
+const ADMIN_BILLING_SUBSCRIPTION_COLUMNS = `s.id, s.user_id, u.email AS user_email, s.provider,
+  s.provider_subscription_id, s.plan_code, s.status, s.current_period_start,
+  s.current_period_end, s.cancel_at_period_end, s.source, s.created_at`;
+
+function mapAdminBillingSubscription(row: AdminBillingSubscriptionRow): AdminBillingSubscription {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    user_email: row.user_email,
+    provider: row.provider,
+    provider_subscription_id: row.provider_subscription_id,
+    plan_code: row.plan_code,
+    status: row.status,
+    current_period_start: timestampIso(row.current_period_start) ?? '',
+    current_period_end: timestampIso(row.current_period_end) ?? '',
+    cancel_at_period_end: row.cancel_at_period_end,
+    source: row.source,
+    created_at: timestampIso(row.created_at) ?? '',
+  };
+}
+
+interface AdminBillingPaymentRow extends Record<string, unknown> {
+  id: string;
+  user_id: string;
+  user_email: string;
+  subscription_id: string | null;
+  provider: string;
+  provider_payment_id: string;
+  amount_cents: number;
+  currency: string;
+  status: string;
+  charge_type: string;
+  paid_at: Date | string | null;
+}
+
+const ADMIN_BILLING_PAYMENT_COLUMNS = `p.id, p.user_id, u.email AS user_email, p.subscription_id,
+  p.provider, p.provider_payment_id, p.amount_cents, p.currency, p.status,
+  p.charge_type, p.paid_at`;
+
+function mapAdminBillingPayment(row: AdminBillingPaymentRow): AdminBillingPayment {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    user_email: row.user_email,
+    subscription_id: row.subscription_id,
+    provider: row.provider,
+    provider_payment_id: row.provider_payment_id,
+    amount_cents: row.amount_cents,
+    currency: row.currency,
+    status: row.status,
+    charge_type: row.charge_type,
+    paid_at: timestampIso(row.paid_at),
+  };
+}
+
+interface AdminBillingPlanPriceRow extends Record<string, unknown> {
+  id: string;
+  plan_code: string;
+  provider: string;
+  interval: string;
+  provider_product_id: string | null;
+  provider_price_id: string | null;
+  amount_cents: number;
+  currency: string;
+  is_active: boolean;
+}
+
+function mapAdminBillingPlanPrice(row: AdminBillingPlanPriceRow): AdminBillingPlanPrice {
+  return {
+    id: row.id,
+    plan_code: row.plan_code,
+    provider: row.provider,
+    interval: row.interval,
+    provider_product_id: row.provider_product_id,
+    provider_price_id: row.provider_price_id,
+    amount_cents: row.amount_cents,
+    currency: row.currency,
+    is_active: row.is_active,
+  };
+}
+
+interface AdminBillingProviderRow extends Record<string, unknown> {
+  provider: string;
+  mode: string;
+  is_active: boolean;
+  display_name: string | null;
+  api_key_configured: boolean;
+  webhook_secret_configured: boolean;
+  webhook_secret_prev_configured: boolean;
+}
+
+const ADMIN_BILLING_PROVIDER_COLUMNS = `provider, mode, is_active, display_name,
+  api_key_enc IS NOT NULL AS api_key_configured,
+  webhook_secret_enc IS NOT NULL AS webhook_secret_configured,
+  webhook_secret_prev_enc IS NOT NULL AS webhook_secret_prev_configured`;
+
+function mapAdminBillingProvider(row: AdminBillingProviderRow): AdminBillingProvider {
+  return {
+    provider: row.provider,
+    mode: row.mode,
+    is_active: row.is_active,
+    display_name: row.display_name,
+    api_key_configured: row.api_key_configured,
+    webhook_secret_configured: row.webhook_secret_configured,
+    webhook_secret_prev_configured: row.webhook_secret_prev_configured,
+  };
+}
+
+interface AdminBillingGiftCodeRow extends Record<string, unknown> {
+  id: string;
+  code: string;
+  plan_code: string;
+  interval: string;
+  status: string;
+  created_at: Date | string;
+  expires_at: Date | string;
+  redeemed_by: string | null;
+  redeemed_by_email: string | null;
+  redeemed_at: Date | string | null;
+}
+
+const ADMIN_BILLING_GIFT_CODE_COLUMNS = `g.id, g.code, g.plan_code, g.interval, g.status,
+  g.created_at, g.expires_at, g.redeemed_by, u.email AS redeemed_by_email, g.redeemed_at`;
+
+function mapAdminBillingGiftCode(row: AdminBillingGiftCodeRow): AdminBillingGiftCode {
+  return {
+    id: row.id,
+    code: row.code,
+    plan_code: row.plan_code,
+    interval: row.interval,
+    status: row.status,
+    created_at: timestampIso(row.created_at) ?? '',
+    expires_at: timestampIso(row.expires_at) ?? '',
+    redeemed_by: row.redeemed_by,
+    redeemed_by_email: row.redeemed_by_email,
+    redeemed_at: timestampIso(row.redeemed_at),
+  };
+}
+
 export class SqlAuthStore implements AuthStore, VaultStore, VaultKeyStore, DeviceRevocationStore, DeviceListStore,
-  PrivacyConsentStore, AdminUserReadStore, AdminConsoleReadStore, AdminSecurityReadStore, AdminHealthReadStore, AdminErrorLogStore, AdminAnnouncementStore, AdminRoleStore, OAuthStore, McpConfirmationStore {
+  PrivacyConsentStore, AdminUserReadStore, AdminConsoleReadStore, AdminSecurityReadStore, AdminHealthReadStore, AdminErrorLogStore, AdminAnnouncementStore, AdminRoleStore, AdminBillingStore, OAuthStore, McpConfirmationStore, BillingStore {
   constructor(
     private readonly database: TransactionalSqlDatabase,
     private readonly options: SqlAuthStoreOptions = {},
@@ -3087,5 +3439,716 @@ export class SqlAuthStore implements AuthStore, VaultStore, VaultKeyStore, Devic
       );
       return result.rows.length;
     });
+  }
+
+  // ---- Billing (System Design v1.55 §3.1) ----
+
+  async getActiveBillingProvider(): Promise<BillingProviderRow | null> {
+    const row = await first<BillingProviderRowDb>(this.database,
+      `SELECT provider, mode, is_active, api_key_enc, webhook_secret_enc,
+              webhook_secret_prev_enc, display_name
+       FROM billing_providers WHERE is_active ORDER BY provider, mode LIMIT 1`);
+    return row === null ? null : mapBillingProviderRow(row);
+  }
+
+  async getBillingPlan(code: string): Promise<BillingPlan | null> {
+    const row = await first<BillingPlanRow>(this.database,
+      `SELECT code, name, storage_limit_bytes, mcp_monthly_limit,
+              browser_extension, is_active, sort_order
+       FROM plans WHERE code = $1`, [code]);
+    return row === null ? null : mapBillingPlan(row);
+  }
+
+  async listBillingPlans(): Promise<readonly BillingPlan[]> {
+    const result = await this.database.query<BillingPlanRow>(
+      `SELECT code, name, storage_limit_bytes, mcp_monthly_limit,
+              browser_extension, is_active, sort_order
+       FROM plans ORDER BY sort_order`);
+    return result.rows.map(mapBillingPlan);
+  }
+
+  async listActiveBillingPlanPrices(): Promise<readonly BillingPlanPrice[]> {
+    const result = await this.database.query<BillingPlanPriceRow>(
+      `SELECT id, plan_code, provider, interval, provider_product_id,
+              provider_price_id, amount_cents, currency, is_active
+       FROM plan_prices WHERE is_active ORDER BY plan_code, interval`);
+    return result.rows.map(mapBillingPlanPrice);
+  }
+
+  async getBillingPlanPrice(
+    planCode: string,
+    provider: string,
+    interval: string,
+  ): Promise<BillingPlanPrice | null> {
+    const row = await first<BillingPlanPriceRow>(this.database,
+      `SELECT id, plan_code, provider, interval, provider_product_id,
+              provider_price_id, amount_cents, currency, is_active
+       FROM plan_prices
+       WHERE plan_code = $1 AND provider = $2 AND interval = $3`, [planCode, provider, interval]);
+    return row === null ? null : mapBillingPlanPrice(row);
+  }
+
+  async findBillingPlanPriceByProductId(
+    provider: string,
+    providerProductId: string,
+  ): Promise<BillingPlanPrice | null> {
+    const row = await first<BillingPlanPriceRow>(this.database,
+      `SELECT id, plan_code, provider, interval, provider_product_id,
+              provider_price_id, amount_cents, currency, is_active
+       FROM plan_prices
+       WHERE provider = $1 AND provider_product_id = $2 AND is_active
+       ORDER BY plan_code LIMIT 1`, [provider, providerProductId]);
+    return row === null ? null : mapBillingPlanPrice(row);
+  }
+
+  async getActiveBillingSubscription(userId: string, now: Date): Promise<BillingSubscription | null> {
+    const row = await first<BillingSubscriptionRow>(this.database,
+      `SELECT ${BILLING_SUBSCRIPTION_COLUMNS} FROM subscriptions
+       WHERE user_id = $1 AND status IN ('active', 'past_due')
+         AND (provider <> 'gift' OR current_period_end > $2)
+       ORDER BY updated_at DESC LIMIT 1`, [userId, now]);
+    return row === null ? null : mapBillingSubscription(row);
+  }
+
+  async getBillingSubscriptionByProviderId(
+    provider: string,
+    providerSubscriptionId: string,
+  ): Promise<BillingSubscription | null> {
+    const row = await first<BillingSubscriptionRow>(this.database,
+      `SELECT ${BILLING_SUBSCRIPTION_COLUMNS} FROM subscriptions
+       WHERE provider = $1 AND provider_subscription_id = $2`, [provider, providerSubscriptionId]);
+    return row === null ? null : mapBillingSubscription(row);
+  }
+
+  async upsertBillingSubscription(input: BillingSubscriptionUpsert): Promise<BillingSubscription> {
+    // Positional values: $1 user, $2 provider, $3 customer, $4 provider sub id,
+    // $5 plan, $6 status, $7 period start, $8 period end, $9 cancel flag, $10 source.
+    // The expiry CTE only runs when the incoming row is effective
+    // (active/past_due): a late event for an old subscription must not
+    // expire the user's current one.
+    const row = await first<BillingSubscriptionRow>(this.database,
+      `WITH expired AS (
+         UPDATE subscriptions SET status = 'expired'
+         WHERE user_id = $1 AND status IN ('active', 'past_due')
+           AND NOT (provider = $2 AND provider_subscription_id = $4)
+           AND $6 IN ('active', 'past_due')
+         RETURNING id
+       )
+       INSERT INTO subscriptions
+         (user_id, provider, provider_customer_id, provider_subscription_id,
+          plan_code, status, current_period_start, current_period_end,
+          cancel_at_period_end, source)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       ON CONFLICT (provider, provider_subscription_id) DO UPDATE SET
+         provider_customer_id = COALESCE(EXCLUDED.provider_customer_id, subscriptions.provider_customer_id),
+         plan_code = EXCLUDED.plan_code,
+         status = EXCLUDED.status,
+         current_period_start = EXCLUDED.current_period_start,
+         current_period_end = EXCLUDED.current_period_end,
+         cancel_at_period_end = EXCLUDED.cancel_at_period_end
+       RETURNING ${BILLING_SUBSCRIPTION_COLUMNS}`,
+      [
+        input.userId,
+        input.provider,
+        input.providerCustomerId,
+        input.providerSubscriptionId,
+        input.planCode,
+        input.status,
+        input.currentPeriodStart,
+        input.currentPeriodEnd,
+        input.cancelAtPeriodEnd,
+        input.source,
+      ]);
+    if (row === null) throw new Error('The billing subscription upsert returned no row.');
+    return mapBillingSubscription(row);
+  }
+
+  async updateBillingSubscription(
+    provider: string,
+    providerSubscriptionId: string,
+    patch: {
+      readonly planCode?: BillingPlan['code'];
+      readonly status?: BillingSubscription['status'];
+      readonly currentPeriodStart?: Date;
+      readonly currentPeriodEnd?: Date;
+      readonly cancelAtPeriodEnd?: boolean;
+    },
+  ): Promise<BillingSubscription | null> {
+    const sets: string[] = [];
+    const values: unknown[] = [provider, providerSubscriptionId];
+    const push = (clause: string, value: unknown): void => {
+      values.push(value);
+      sets.push(`${clause} = $${values.length}`);
+    };
+    if (patch.planCode !== undefined) push('plan_code', patch.planCode);
+    if (patch.status !== undefined) push('status', patch.status);
+    if (patch.currentPeriodStart !== undefined) push('current_period_start', patch.currentPeriodStart);
+    if (patch.currentPeriodEnd !== undefined) push('current_period_end', patch.currentPeriodEnd);
+    if (patch.cancelAtPeriodEnd !== undefined) push('cancel_at_period_end', patch.cancelAtPeriodEnd);
+    if (sets.length === 0) {
+      return this.getBillingSubscriptionByProviderId(provider, providerSubscriptionId);
+    }
+    const row = await first<BillingSubscriptionRow>(this.database,
+      `UPDATE subscriptions SET ${sets.join(', ')}
+       WHERE provider = $1 AND provider_subscription_id = $2
+       RETURNING ${BILLING_SUBSCRIPTION_COLUMNS}`, values);
+    return row === null ? null : mapBillingSubscription(row);
+  }
+
+  async insertBillingPayment(input: {
+    readonly userId: string;
+    readonly subscriptionId: string | null;
+    readonly provider: string;
+    readonly providerPaymentId: string;
+    readonly amountCents: number;
+    readonly currency: string;
+    readonly status: 'succeeded' | 'failed' | 'refunded' | 'processing';
+    readonly chargeType: 'new' | 'renewal' | 'plan_change';
+    readonly paidAt: Date | null;
+  }): Promise<BillingPayment | null> {
+    const row = await first<BillingPaymentRow>(this.database,
+      `INSERT INTO payments
+         (user_id, subscription_id, provider, provider_payment_id,
+          amount_cents, currency, status, charge_type, paid_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (provider, provider_payment_id) DO NOTHING
+       RETURNING id, subscription_id, provider, provider_payment_id,
+         amount_cents, currency, status, charge_type, paid_at`,
+      [
+        input.userId,
+        input.subscriptionId,
+        input.provider,
+        input.providerPaymentId,
+        input.amountCents,
+        input.currency,
+        input.status,
+        input.chargeType,
+        input.paidAt,
+      ]);
+    return row === null ? null : mapBillingPayment(row);
+  }
+
+  async listBillingPayments(
+    userId: string,
+    limit: number,
+    cursor: BillingPaymentCursor | null,
+  ): Promise<BillingPaymentPage> {
+    const fetchLimit = limit + 1;
+    let rows: readonly BillingPaymentRow[];
+    if (cursor === null) {
+      const result = await this.database.query<BillingPaymentRow>(
+        `SELECT id, subscription_id, provider, provider_payment_id,
+                amount_cents, currency, status, charge_type, paid_at
+         FROM payments WHERE user_id = $1
+         ORDER BY paid_at DESC NULLS LAST, id DESC
+         LIMIT $2`,
+        [userId, fetchLimit],
+      );
+      rows = result.rows;
+    } else if (cursor.paidAt === null) {
+      const result = await this.database.query<BillingPaymentRow>(
+        `SELECT id, subscription_id, provider, provider_payment_id,
+                amount_cents, currency, status, charge_type, paid_at
+         FROM payments WHERE user_id = $1 AND paid_at IS NULL AND id < $2
+         ORDER BY paid_at DESC NULLS LAST, id DESC
+         LIMIT $3`,
+        [userId, cursor.id, fetchLimit],
+      );
+      rows = result.rows;
+    } else {
+      const result = await this.database.query<BillingPaymentRow>(
+        `SELECT id, subscription_id, provider, provider_payment_id,
+                amount_cents, currency, status, charge_type, paid_at
+         FROM payments WHERE user_id = $1
+           AND (paid_at < $2 OR (paid_at = $2 AND id < $3) OR paid_at IS NULL)
+         ORDER BY paid_at DESC NULLS LAST, id DESC
+         LIMIT $4`,
+        [userId, cursor.paidAt, cursor.id, fetchLimit],
+      );
+      rows = result.rows;
+    }
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+    const last = page.at(-1);
+    return {
+      payments: page.map(mapBillingPayment),
+      hasMore,
+      nextCursor: hasMore && last !== undefined
+        ? {
+            paidAt: last.paid_at === null
+              ? null
+              : billingDate(last.paid_at).toISOString(),
+            id: last.id,
+          }
+        : null,
+    };
+  }
+
+  async insertBillingWebhookEvent(
+    provider: string,
+    webhookId: string,
+    eventType: string,
+    payload: string,
+    receivedAt: Date,
+  ): Promise<string | null> {
+    const row = await first<{ id: string }>(this.database,
+      `INSERT INTO webhook_events (provider, webhook_id, event_type, payload, status, received_at)
+       VALUES ($1, $2, $3, $4, 'received', $5)
+       ON CONFLICT (provider, webhook_id) DO NOTHING
+       RETURNING id`,
+      [provider, webhookId, eventType, payload, receivedAt]);
+    return row === null ? null : row.id;
+  }
+
+  async getBillingWebhookEvent(
+    provider: string,
+    webhookId: string,
+  ): Promise<{ readonly id: string; readonly status: 'received' | 'processed' | 'failed' } | null> {
+    const row = await first<{ id: string; status: string }>(this.database,
+      `SELECT id, status FROM webhook_events WHERE provider = $1 AND webhook_id = $2`,
+      [provider, webhookId]);
+    if (row === null) return null;
+    if (row.status !== 'received' && row.status !== 'processed' && row.status !== 'failed') {
+      throw new Error('Database returned an unknown webhook event status.');
+    }
+    return { id: row.id, status: row.status };
+  }
+
+  async markBillingWebhookEvent(
+    id: string,
+    status: 'processed' | 'failed',
+    error: string | null,
+    processedAt: Date,
+  ): Promise<void> {
+    await this.database.query(
+      `UPDATE webhook_events SET status = $2, error = $3, processed_at = $4 WHERE id = $1`,
+      [id, status, error, processedAt],
+    );
+  }
+
+  async getMcpMonthlyUsage(userId: string, month: string): Promise<number> {
+    const row = await first<{ calls: number }>(this.database,
+      `SELECT calls FROM mcp_monthly_usage WHERE user_id = $1 AND month = $2`,
+      [userId, month]);
+    return row === null ? 0 : row.calls;
+  }
+
+  async incrementMcpMonthlyUsage(userId: string, month: string): Promise<number> {
+    const row = await first<{ calls: number }>(this.database,
+      `INSERT INTO mcp_monthly_usage (user_id, month, calls)
+       VALUES ($1, $2, 1)
+       ON CONFLICT (user_id, month) DO UPDATE SET calls = mcp_monthly_usage.calls + 1
+       RETURNING calls`,
+      [userId, month]);
+    if (row === null) throw new Error('The MCP usage increment returned no row.');
+    return row.calls;
+  }
+
+  async getStorageUsageBytes(userId: string): Promise<number> {
+    const row = await first<{ total: string | number | bigint }>(this.database,
+      `SELECT COALESCE((
+         SELECT SUM(octet_length(v.overview_ciphertext) + octet_length(v.overview_nonce) +
+                    octet_length(v.detail_ciphertext) + octet_length(v.detail_nonce))
+         FROM vault_items v WHERE v.user_id = $1 AND v.deleted_at IS NULL
+       ), 0)::bigint AS total`,
+      [userId]);
+    if (row === null) throw new Error('The storage usage query returned no row.');
+    return adminInteger(row.total);
+  }
+
+  async findGiftCode(code: string): Promise<{
+    readonly id: string;
+    readonly code: string;
+    readonly planCode: BillingPlan['code'];
+    readonly interval: 'month' | 'year';
+    readonly status: 'unused' | 'redeemed' | 'expired' | 'revoked';
+    readonly expiresAt: Date;
+    readonly redeemedBy: string | null;
+  } | null> {
+    const row = await first<{
+      id: string;
+      code: string;
+      plan_code: string;
+      interval: string;
+      status: string;
+      expires_at: Date | string;
+      redeemed_by: string | null;
+    }>(this.database,
+      `SELECT id, code, plan_code, interval, status, expires_at, redeemed_by
+       FROM gift_codes WHERE code = $1`, [code]);
+    if (row === null) return null;
+    if (row.interval !== 'month' && row.interval !== 'year') {
+      throw new Error('Database returned an unknown gift code interval.');
+    }
+    if (
+      row.status !== 'unused' && row.status !== 'redeemed' &&
+      row.status !== 'expired' && row.status !== 'revoked'
+    ) {
+      throw new Error('Database returned an unknown gift code status.');
+    }
+    return {
+      id: row.id,
+      code: row.code,
+      planCode: billingPlanCode(row.plan_code),
+      interval: row.interval,
+      status: row.status,
+      expiresAt: billingDate(row.expires_at),
+      redeemedBy: row.redeemed_by,
+    };
+  }
+
+  async redeemGiftCode(input: {
+    readonly code: string;
+    readonly userId: string;
+    readonly planCode: BillingPlan['code'];
+    readonly now: Date;
+    readonly periodEnd: Date;
+  }): Promise<BillingGiftRedeemOutcome> {
+    let result: { subscription_id: string | null; claimed_count: string | number | bigint } | null;
+    try {
+      result = await first(this.database,
+        `WITH claimed AS (
+           UPDATE gift_codes
+           SET status = 'redeemed', redeemed_by = $2, redeemed_at = $4
+           WHERE code = $1 AND status = 'unused' AND expires_at > $4
+           RETURNING id
+         ),
+         expired AS (
+           UPDATE subscriptions SET status = 'expired'
+           WHERE user_id = $2 AND status IN ('active', 'past_due')
+             AND EXISTS (SELECT 1 FROM claimed)
+           RETURNING id
+         ),
+         sub AS (
+           INSERT INTO subscriptions
+             (user_id, provider, provider_customer_id, provider_subscription_id,
+              plan_code, status, current_period_start, current_period_end,
+              cancel_at_period_end, source)
+           SELECT $2, 'gift', NULL, $1, $3, 'active', $4, $5, FALSE, 'gift'
+           WHERE EXISTS (SELECT 1 FROM claimed)
+           RETURNING id
+         ),
+         linked AS (
+           UPDATE gift_codes SET subscription_id = (SELECT id FROM sub)
+           WHERE id IN (SELECT id FROM claimed)
+           RETURNING id
+         )
+         SELECT (SELECT id FROM sub) AS subscription_id,
+                (SELECT COUNT(*) FROM claimed) AS claimed_count`,
+        [input.code, input.userId, input.planCode, input.now, input.periodEnd]);
+    } catch (error) {
+      // A concurrent redemption won the one-active-subscription rule.
+      if (error instanceof Error && 'code' in error && (error as { code: unknown }).code === '23505') {
+        return { kind: 'already_subscribed' };
+      }
+      throw error;
+    }
+    if (result === null) throw new Error('The gift redemption returned no row.');
+    if (Number(result.claimed_count) === 0 || result.subscription_id === null) {
+      return { kind: 'invalid' };
+    }
+    const subscription = await this.getBillingSubscriptionByProviderId('gift', input.code);
+    if (subscription === null) throw new Error('The redeemed gift subscription was not found.');
+    return { kind: 'redeemed', subscription };
+  }
+
+  /**
+   * Stored ciphertext bytes of one vault item (same four-column measure as
+   * getStorageUsageBytes). Null when the item does not exist for this user.
+   * Used by the storage-quota check on PUT /v1/vault/items/:id to size the
+   * delta instead of the whole new payload.
+   */
+  async getVaultItemByteLength(userId: string, itemId: string): Promise<number | null> {
+    const row = await first<{ total: string | number | bigint }>(this.database,
+      `SELECT (octet_length(overview_ciphertext) + octet_length(overview_nonce) +
+                octet_length(detail_ciphertext) + octet_length(detail_nonce))::bigint AS total
+       FROM vault_items WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`,
+      [itemId, userId]);
+    if (row === null) return null;
+    return adminInteger(row.total);
+  }
+
+  // --- Admin billing (SD §5.2) ---
+
+  async listBillingSubscriptions(
+    query: AdminBillingSubscriptionQuery,
+  ): Promise<AdminPage<AdminBillingSubscription> | null> {
+    if (query.cursor !== null) {
+      const cursor = await first<{ id: string }>(this.database,
+        'SELECT id FROM subscriptions WHERE id = $1', [query.cursor]);
+      if (cursor === null) return null;
+    }
+    const filterSql = `
+      WHERE ($1::text = 'all' OR s.status = $1)
+        AND ($2::text = 'all' OR s.plan_code = $2)
+        AND ($3::text = 'all' OR s.provider = $3)`;
+    const filterValues = [query.status, query.plan, query.provider] as const;
+    const count = await first<{ total_count: string | number | bigint }>(this.database,
+      `SELECT COUNT(*)::bigint AS total_count FROM subscriptions s ${filterSql}`, filterValues);
+    if (count === null) throw new Error('Admin billing subscription count query returned no row.');
+    const result = await this.database.query<AdminBillingSubscriptionRow>(
+      `SELECT ${ADMIN_BILLING_SUBSCRIPTION_COLUMNS}
+       FROM subscriptions s JOIN users u ON u.id = s.user_id
+       ${filterSql}
+         AND ($4::uuid IS NULL OR (s.created_at, s.id) < (
+           SELECT cursor_sub.created_at, cursor_sub.id FROM subscriptions cursor_sub WHERE cursor_sub.id = $4::uuid
+         ))
+       ORDER BY s.created_at DESC, s.id DESC
+       LIMIT $5`,
+      [...filterValues, query.cursor, query.limit + 1],
+    );
+    const hasMore = result.rows.length > query.limit;
+    const items = result.rows.slice(0, query.limit).map(mapAdminBillingSubscription);
+    return {
+      items,
+      total_count: adminInteger(count.total_count),
+      has_more: hasMore,
+      next_cursor: hasMore ? (items.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  async listAdminBillingPayments(
+    query: AdminBillingPaymentQuery,
+  ): Promise<AdminPage<AdminBillingPayment> | null> {
+    let cursorPaidAt: string | null = null;
+    let cursorId: string | null = null;
+    if (query.cursor !== null) {
+      const cursor = await first<{ id: string; paid_at: Date | string | null }>(this.database,
+        'SELECT id, paid_at FROM payments WHERE id = $1', [query.cursor]);
+      if (cursor === null) return null;
+      cursorId = cursor.id;
+      cursorPaidAt = cursor.paid_at === null ? null : billingDate(cursor.paid_at).toISOString();
+    }
+    const filterSql = `
+      WHERE ($1::text = 'all' OR p.status = $1)
+        AND ($2::text = 'all' OR p.charge_type = $2)`;
+    const filterValues = [query.status, query.chargeType] as const;
+    const count = await first<{ total_count: string | number | bigint }>(this.database,
+      `SELECT COUNT(*)::bigint AS total_count FROM payments p ${filterSql}`, filterValues);
+    if (count === null) throw new Error('Admin billing payment count query returned no row.');
+    // Keyset on (paid_at DESC NULLS LAST, id DESC), mirroring
+    // listBillingPayments: a NULL paid_at cursor continues within the
+    // NULL block; otherwise NULL rows sort after every dated row.
+    let keysetSql: string;
+    let keysetValues: unknown[];
+    if (cursorId === null) {
+      keysetSql = '';
+      keysetValues = [];
+    } else if (cursorPaidAt === null) {
+      keysetSql = 'AND p.paid_at IS NULL AND p.id < $3';
+      keysetValues = [cursorId];
+    } else {
+      keysetSql = `AND (p.paid_at < $3 OR (p.paid_at = $3 AND p.id < $4) OR p.paid_at IS NULL)`;
+      keysetValues = [cursorPaidAt, cursorId];
+    }
+    const limitParam = `$${3 + keysetValues.length}`;
+    const result = await this.database.query<AdminBillingPaymentRow>(
+      `SELECT ${ADMIN_BILLING_PAYMENT_COLUMNS}
+       FROM payments p JOIN users u ON u.id = p.user_id
+       ${filterSql}
+       ${keysetSql}
+       ORDER BY p.paid_at DESC NULLS LAST, p.id DESC
+       LIMIT ${limitParam}`,
+      [...filterValues, ...keysetValues, query.limit + 1],
+    );
+    const hasMore = result.rows.length > query.limit;
+    const items = result.rows.slice(0, query.limit).map(mapAdminBillingPayment);
+    return {
+      items,
+      total_count: adminInteger(count.total_count),
+      has_more: hasMore,
+      next_cursor: hasMore ? (items.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  async listBillingPlanPrices(): Promise<readonly AdminBillingPlanPrice[]> {
+    const result = await this.database.query<AdminBillingPlanPriceRow>(
+      `SELECT id, plan_code, provider, interval, provider_product_id,
+              provider_price_id, amount_cents, currency, is_active
+       FROM plan_prices ORDER BY plan_code, interval`);
+    return result.rows.map(mapAdminBillingPlanPrice);
+  }
+
+  async getAdminBillingPlanPrice(id: string): Promise<AdminBillingPlanPrice | null> {
+    const row = await first<AdminBillingPlanPriceRow>(this.database,
+      `SELECT id, plan_code, provider, interval, provider_product_id,
+              provider_price_id, amount_cents, currency, is_active
+       FROM plan_prices WHERE id = $1`, [id]);
+    return row === null ? null : mapAdminBillingPlanPrice(row);
+  }
+
+  async insertBillingPlanPrice(input: {
+    readonly planCode: string;
+    readonly provider: string;
+    readonly interval: string;
+    readonly providerProductId: string | null;
+    readonly amountCents: number;
+    readonly currency: string;
+  }): Promise<AdminBillingPlanPrice | null> {
+    const row = await first<AdminBillingPlanPriceRow>(this.database,
+      `INSERT INTO plan_prices
+         (plan_code, provider, interval, provider_product_id, amount_cents, currency)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (plan_code, provider, interval) DO NOTHING
+       RETURNING id, plan_code, provider, interval, provider_product_id,
+         provider_price_id, amount_cents, currency, is_active`,
+      [input.planCode, input.provider, input.interval, input.providerProductId, input.amountCents, input.currency]);
+    return row === null ? null : mapAdminBillingPlanPrice(row);
+  }
+
+  async updateBillingPlanPrice(
+    id: string,
+    patch: { readonly providerProductId?: string; readonly amountCents?: number },
+  ): Promise<AdminBillingPlanPrice | null> {
+    const sets: string[] = [];
+    const values: unknown[] = [id];
+    const push = (clause: string, value: unknown): void => {
+      values.push(value);
+      sets.push(`${clause} = $${values.length}`);
+    };
+    if (patch.providerProductId !== undefined) push('provider_product_id', patch.providerProductId);
+    if (patch.amountCents !== undefined) push('amount_cents', patch.amountCents);
+    if (sets.length === 0) return this.getAdminBillingPlanPrice(id);
+    const row = await first<AdminBillingPlanPriceRow>(this.database,
+      `UPDATE plan_prices SET ${sets.join(', ')}
+       WHERE id = $1
+       RETURNING id, plan_code, provider, interval, provider_product_id,
+         provider_price_id, amount_cents, currency, is_active`, values);
+    return row === null ? null : mapAdminBillingPlanPrice(row);
+  }
+
+  async listBillingProviders(): Promise<readonly AdminBillingProvider[]> {
+    const result = await this.database.query<AdminBillingProviderRow>(
+      `SELECT ${ADMIN_BILLING_PROVIDER_COLUMNS}
+       FROM billing_providers ORDER BY provider, mode`);
+    return result.rows.map(mapAdminBillingProvider);
+  }
+
+  async getBillingProvider(provider: string, mode: string): Promise<AdminBillingProvider | null> {
+    const row = await first<AdminBillingProviderRow>(this.database,
+      `SELECT ${ADMIN_BILLING_PROVIDER_COLUMNS}
+       FROM billing_providers WHERE provider = $1 AND mode = $2`, [provider, mode]);
+    return row === null ? null : mapAdminBillingProvider(row);
+  }
+
+  async updateBillingProvider(
+    provider: string,
+    mode: string,
+    patch: {
+      readonly apiKeyEnc?: string;
+      readonly webhookSecretEnc?: string;
+      readonly webhookSecretPrevEnc?: string;
+      readonly isActive?: boolean;
+    },
+  ): Promise<AdminBillingProvider | null> {
+    if (patch.isActive === true) {
+      // Exactly one active row: clear the others first. The partial
+      // unique index rejects a concurrent activation that would leave two.
+      await this.database.query(
+        `UPDATE billing_providers SET is_active = false
+         WHERE is_active AND NOT (provider = $1 AND mode = $2)`,
+        [provider, mode],
+      );
+    }
+    const sets: string[] = [];
+    const values: unknown[] = [provider, mode];
+    const push = (clause: string, value: unknown): void => {
+      values.push(value);
+      sets.push(`${clause} = $${values.length}`);
+    };
+    // Only provided values are overwritten: the service passes a value
+    // only when the admin typed a new secret (blank means no change).
+    if (patch.apiKeyEnc !== undefined) push('api_key_enc', patch.apiKeyEnc);
+    if (patch.webhookSecretEnc !== undefined) push('webhook_secret_enc', patch.webhookSecretEnc);
+    if (patch.webhookSecretPrevEnc !== undefined) push('webhook_secret_prev_enc', patch.webhookSecretPrevEnc);
+    if (patch.isActive !== undefined) push('is_active', patch.isActive);
+    if (sets.length === 0) return this.getBillingProvider(provider, mode);
+    const row = await first<AdminBillingProviderRow>(this.database,
+      `UPDATE billing_providers SET ${sets.join(', ')}
+       WHERE provider = $1 AND mode = $2
+       RETURNING ${ADMIN_BILLING_PROVIDER_COLUMNS}`, values);
+    return row === null ? null : mapAdminBillingProvider(row);
+  }
+
+  async listBillingGiftCodes(
+    query: AdminBillingGiftCodeQuery,
+  ): Promise<AdminPage<AdminBillingGiftCode> | null> {
+    if (query.cursor !== null) {
+      const cursor = await first<{ id: string }>(this.database,
+        'SELECT id FROM gift_codes WHERE id = $1', [query.cursor]);
+      if (cursor === null) return null;
+    }
+    const filterSql = `WHERE ($1::text = 'all' OR g.status = $1)`;
+    const count = await first<{ total_count: string | number | bigint }>(this.database,
+      `SELECT COUNT(*)::bigint AS total_count FROM gift_codes g ${filterSql}`, [query.status]);
+    if (count === null) throw new Error('Admin billing gift code count query returned no row.');
+    const result = await this.database.query<AdminBillingGiftCodeRow>(
+      `SELECT ${ADMIN_BILLING_GIFT_CODE_COLUMNS}
+       FROM gift_codes g LEFT JOIN users u ON u.id = g.redeemed_by
+       ${filterSql}
+         AND ($2::uuid IS NULL OR (g.created_at, g.id) < (
+           SELECT cursor_code.created_at, cursor_code.id FROM gift_codes cursor_code WHERE cursor_code.id = $2::uuid
+         ))
+       ORDER BY g.created_at DESC, g.id DESC
+       LIMIT $3`,
+      [query.status, query.cursor, query.limit + 1],
+    );
+    const hasMore = result.rows.length > query.limit;
+    const items = result.rows.slice(0, query.limit).map(mapAdminBillingGiftCode);
+    return {
+      items,
+      total_count: adminInteger(count.total_count),
+      has_more: hasMore,
+      next_cursor: hasMore ? (items.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  async getBillingGiftCode(id: string): Promise<AdminBillingGiftCode | null> {
+    const row = await first<AdminBillingGiftCodeRow>(this.database,
+      `SELECT ${ADMIN_BILLING_GIFT_CODE_COLUMNS}
+       FROM gift_codes g LEFT JOIN users u ON u.id = g.redeemed_by
+       WHERE g.id = $1`, [id]);
+    return row === null ? null : mapAdminBillingGiftCode(row);
+  }
+
+  async insertBillingGiftCodes(codes: readonly {
+    readonly code: string;
+    readonly planCode: string;
+    readonly interval: string;
+    readonly createdBy: string;
+    readonly expiresAt: Date;
+  }[]): Promise<readonly AdminBillingGiftCode[]> {
+    if (codes.length === 0) return [];
+    const placeholders: string[] = [];
+    const values: unknown[] = [];
+    codes.forEach((entry, index) => {
+      const base = index * 5;
+      placeholders.push(`($${base + 1}, $${base + 2}, $${base + 3}, 'unused', $${base + 4}, $${base + 5})`);
+      values.push(entry.code, entry.planCode, entry.interval, entry.createdBy, entry.expiresAt);
+    });
+    const result = await this.database.query<{ id: string }>(
+      `INSERT INTO gift_codes (code, plan_code, interval, status, created_by, expires_at)
+       VALUES ${placeholders.join(', ')}
+       ON CONFLICT (code) DO NOTHING
+       RETURNING id`,
+      values);
+    if (result.rows.length === 0) return [];
+    const ids = result.rows.map((row) => row.id);
+    const selected = await this.database.query<AdminBillingGiftCodeRow>(
+      `SELECT ${ADMIN_BILLING_GIFT_CODE_COLUMNS}
+       FROM gift_codes g LEFT JOIN users u ON u.id = g.redeemed_by
+       WHERE g.id = ANY($1::uuid[])
+       ORDER BY g.created_at DESC, g.id DESC`,
+      [ids]);
+    return selected.rows.map(mapAdminBillingGiftCode);
+  }
+
+  async revokeBillingGiftCode(id: string): Promise<AdminBillingGiftCode | null> {
+    const row = await first<{ id: string }>(this.database,
+      `UPDATE gift_codes SET status = 'revoked'
+       WHERE id = $1 AND status = 'unused'
+       RETURNING id`, [id]);
+    if (row === null) return null;
+    return this.getBillingGiftCode(row.id);
   }
 }

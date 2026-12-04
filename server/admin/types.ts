@@ -556,3 +556,151 @@ export interface AdminRoleStore {
   getRole(roleId: string): Promise<AdminRole | null>;
   listRoleUsers(roleId: string, cursor: string | null, limit: number): Promise<AdminPage<AdminUserSummary> | null>;
 }
+
+/** Billing admin lists (SD §5.2). All rows are snake_case, as returned by the admin API. */
+
+export type AdminBillingSubscriptionStatusFilter = 'all' | 'active' | 'past_due' | 'expired' | 'failed';
+export type AdminBillingPlanFilter = 'all' | 'free' | 'pro' | 'cloud';
+export type AdminBillingProviderFilter = 'all' | 'dodo' | 'gift';
+export type AdminBillingPaymentStatusFilter = 'all' | 'succeeded' | 'failed' | 'refunded' | 'processing';
+export type AdminBillingChargeTypeFilter = 'all' | 'new' | 'renewal' | 'plan_change';
+export type AdminBillingGiftCodeStatusFilter = 'all' | 'unused' | 'redeemed' | 'expired' | 'revoked';
+
+export interface AdminBillingSubscriptionQuery {
+  readonly status: AdminBillingSubscriptionStatusFilter;
+  readonly plan: AdminBillingPlanFilter;
+  readonly provider: AdminBillingProviderFilter;
+  readonly cursor: string | null;
+  readonly limit: number;
+}
+
+export interface AdminBillingPaymentQuery {
+  readonly status: AdminBillingPaymentStatusFilter;
+  readonly chargeType: AdminBillingChargeTypeFilter;
+  readonly cursor: string | null;
+  readonly limit: number;
+}
+
+export interface AdminBillingGiftCodeQuery {
+  readonly status: AdminBillingGiftCodeStatusFilter;
+  readonly cursor: string | null;
+  readonly limit: number;
+}
+
+export interface AdminBillingSubscription {
+  readonly id: string;
+  readonly user_id: string;
+  readonly user_email: string;
+  readonly provider: string;
+  readonly provider_subscription_id: string;
+  readonly plan_code: string;
+  readonly status: string;
+  readonly current_period_start: string;
+  readonly current_period_end: string;
+  readonly cancel_at_period_end: boolean;
+  readonly source: string;
+  readonly created_at: string;
+}
+
+export interface AdminBillingPayment {
+  readonly id: string;
+  readonly user_id: string;
+  readonly user_email: string;
+  readonly subscription_id: string | null;
+  readonly provider: string;
+  readonly provider_payment_id: string;
+  readonly amount_cents: number;
+  readonly currency: string;
+  readonly status: string;
+  readonly charge_type: string;
+  readonly paid_at: string | null;
+}
+
+export interface AdminBillingPlanPrice {
+  readonly id: string;
+  readonly plan_code: string;
+  readonly provider: string;
+  readonly interval: string;
+  readonly provider_product_id: string | null;
+  readonly provider_price_id: string | null;
+  readonly amount_cents: number;
+  readonly currency: string;
+  readonly is_active: boolean;
+}
+
+export interface AdminBillingProvider {
+  readonly provider: string;
+  readonly mode: string;
+  readonly is_active: boolean;
+  readonly display_name: string | null;
+  readonly api_key_configured: boolean;
+  readonly webhook_secret_configured: boolean;
+  readonly webhook_secret_prev_configured: boolean;
+}
+
+export interface AdminBillingGiftCode {
+  readonly id: string;
+  readonly code: string;
+  readonly plan_code: string;
+  readonly interval: string;
+  readonly status: string;
+  readonly created_at: string;
+  readonly expires_at: string;
+  readonly redeemed_by: string | null;
+  readonly redeemed_by_email: string | null;
+  readonly redeemed_at: string | null;
+}
+
+/**
+ * Store surface for the admin billing section. Secrets are never exposed
+ * here: provider rows report only configured/not-configured flags, and
+ * key updates take already-encrypted values (the service encrypts with
+ * APP_KEY before calling updateBillingProvider).
+ */
+export interface AdminBillingStore {
+  listBillingSubscriptions(query: AdminBillingSubscriptionQuery): Promise<AdminPage<AdminBillingSubscription> | null>;
+  listAdminBillingPayments(query: AdminBillingPaymentQuery): Promise<AdminPage<AdminBillingPayment> | null>;
+  listBillingPlanPrices(): Promise<readonly AdminBillingPlanPrice[]>;
+  getAdminBillingPlanPrice(id: string): Promise<AdminBillingPlanPrice | null>;
+  /** Inserts a price row; returns null when (plan_code, provider, interval) already exists. */
+  insertBillingPlanPrice(input: {
+    readonly planCode: string;
+    readonly provider: string;
+    readonly interval: string;
+    readonly providerProductId: string | null;
+    readonly amountCents: number;
+    readonly currency: string;
+  }): Promise<AdminBillingPlanPrice | null>;
+  updateBillingPlanPrice(
+    id: string,
+    patch: { readonly providerProductId?: string; readonly amountCents?: number },
+  ): Promise<AdminBillingPlanPrice | null>;
+  listBillingProviders(): Promise<readonly AdminBillingProvider[]>;
+  getBillingProvider(provider: string, mode: string): Promise<AdminBillingProvider | null>;
+  /**
+   * Updates one provider row. Only the provided encrypted values are
+   * overwritten; isActive true deactivates every other row in the same
+   * statement, so exactly one row stays active.
+   */
+  updateBillingProvider(
+    provider: string,
+    mode: string,
+    patch: {
+      readonly apiKeyEnc?: string;
+      readonly webhookSecretEnc?: string;
+      readonly webhookSecretPrevEnc?: string;
+      readonly isActive?: boolean;
+    },
+  ): Promise<AdminBillingProvider | null>;
+  listBillingGiftCodes(query: AdminBillingGiftCodeQuery): Promise<AdminPage<AdminBillingGiftCode> | null>;
+  getBillingGiftCode(id: string): Promise<AdminBillingGiftCode | null>;
+  insertBillingGiftCodes(codes: readonly {
+    readonly code: string;
+    readonly planCode: string;
+    readonly interval: string;
+    readonly createdBy: string;
+    readonly expiresAt: Date;
+  }[]): Promise<readonly AdminBillingGiftCode[]>;
+  /** Revokes an unused code; returns null when the code is missing or not unused. */
+  revokeBillingGiftCode(id: string): Promise<AdminBillingGiftCode | null>;
+}

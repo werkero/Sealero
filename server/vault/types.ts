@@ -124,6 +124,11 @@ export interface VaultStore {
   listVaultPage(userId: string, cursor: string | null, limit: number, serverTime: Date): Promise<VaultPage | null>;
   getVaultItemStatus(userId: string, itemId: string): Promise<VaultItemStatus | null>;
   /**
+   * Stored ciphertext bytes of one active item (same four-column measure
+   * as the storage usage). Null when the item does not exist for this user.
+   */
+  getVaultItemByteLength(userId: string, itemId: string): Promise<number | null>;
+  /**
    * deviceId is null for items created without a device (MCP OAuth has no
    * device); the column is nullable and idempotency does not compare it.
    */

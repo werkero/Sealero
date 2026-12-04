@@ -43,6 +43,7 @@
   "pricingProPrice": "$5",
   "pricingProPeriod": "/ 月",
   "pricingProYearly": "或 $49 / 年",
+  "pricingYearlyWithAmount": "或 {{amount}} / 年",
   "pricingProDesc": "官方版，无需自己搭建服务器。",
   "pricingProF1": "包含免费版全部功能",
   "pricingProF2": "1 GB 储存空间",

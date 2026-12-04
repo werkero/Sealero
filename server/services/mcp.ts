@@ -3,7 +3,10 @@ import type { AuthStore, AuthTransaction } from '../auth/types.js';
 import { MCP_CONFIRMATION_TTL_MS } from '../oauth/types.js';
 import type { OAuthStore } from '../oauth/types.js';
 import type { VaultItemInput, VaultItemPayload, VaultStore } from '../vault/types.js';
-import { DOMAIN_HMAC_PATTERN, isVaultPayloadFields } from '../vault/validation.js';
+import { DOMAIN_HMAC_PATTERN, isVaultPayloadFields, vaultPayloadByteLength } from '../vault/validation.js';
+import type { McpQuotaGate } from '../billing/entitlements.js';
+import { checkStorageQuota } from '../billing/entitlements.js';
+import type { BillingStore } from '../billing/types.js';
 
 /**
  * MCP Streamable HTTP tools (System Design §5.3). The server only matches
@@ -26,7 +29,7 @@ export interface McpAuth {
   readonly clientId: string;
 }
 
-export type McpStore = AuthStore & OAuthStore & VaultStore;
+export type McpStore = AuthStore & OAuthStore & VaultStore & BillingStore;
 
 const MCP_SEARCH_LIMIT = 100;
 
@@ -139,6 +142,31 @@ async function writeMcpAudit(
     }));
   } catch {
     console.error(JSON.stringify({ level: 'error', event: 'mcp_audit_failed', action }));
+  }
+}
+
+/**
+ * Storage-quota gate for MCP create_vault_item (SD §5.1). Fail-open, like
+ * the vault routes: a quota check that itself fails (plan or usage
+ * unreadable) is logged and lets the write through, so users are never
+ * locked out by a billing read failure. Returns null when the check
+ * could not run; the caller only blocks on an explicit over-quota result.
+ */
+async function checkCreateStorageQuota(
+  store: McpStore,
+  userId: string,
+  additionalBytes: number,
+  now: Date,
+): Promise<{ readonly allowed: boolean; readonly usageBytes: number; readonly limitBytes: number } | null> {
+  try {
+    return await checkStorageQuota(store, userId, additionalBytes, now);
+  } catch (error) {
+    console.error(JSON.stringify({
+      level: 'error',
+      event: 'storage_quota_check_failed',
+      error: error instanceof Error ? error.message : 'unknown error',
+    }));
+    return null;
   }
 }
 
@@ -329,6 +357,19 @@ async function callTool(
       detail_nonce: args['detail_nonce'] as string,
       domain_hmac: args['domain_hmac'] as string | null,
     };
+    // Storage quota (SD §5.1): same size rule as POST /v1/vault/items —
+    // the new item's ciphertext size against the user's plan limit.
+    // Over quota answers a JSON-RPC error in the monthly-quota style
+    // (-32000), with storage_quota_exceeded in data so clients can tell
+    // it apart from the monthly call quota.
+    const quota = await checkCreateStorageQuota(store, auth.userId, vaultPayloadByteLength(args), now);
+    if (quota !== null && !quota.allowed) {
+      return { error: {
+        code: -32000,
+        message: `Storage quota exceeded (${quota.usageBytes}/${quota.limitBytes} bytes used). Upgrade your plan for more storage.`,
+        data: { code: 'storage_quota_exceeded', usage_bytes: quota.usageBytes, limit_bytes: quota.limitBytes },
+      } };
+    }
     // OAuth authorizations have no device; the item records a null device.
     const result = await store.createVaultItem(auth.userId, null, input);
     await writeMcpAudit(store, auth, 'mcp_create_item', 'vault_item', { item_id: input.id }, now);
@@ -364,6 +405,7 @@ export async function handleMcpRequest(
   body: unknown,
   auth: McpAuth,
   now: () => Date = () => new Date(),
+  quotaGate?: McpQuotaGate,
 ): Promise<Record<string, unknown> | null> {
   if (!isRecord(body)) {
     return jsonRpcError(null, -32600, 'The request must be a JSON-RPC 2.0 object.');
@@ -403,16 +445,30 @@ export async function handleMcpRequest(
   if (method === 'tools/call') {
     const params = isRecord(body['params']) ? body['params'] : null;
     const name = params !== null && typeof params['name'] === 'string' ? params['name'] : '';
+    // Monthly MCP quota (SD §5.2): checked before the call, counted after
+    // it — including failed and scope-denied calls, so a denied call still
+    // costs one. initialize/ping/tools/list are not counted.
+    let gated = false;
+    if (quotaGate !== undefined) {
+      const check = await quotaGate.check(auth.userId);
+      if (!check.allowed) {
+        return jsonRpcError(id, -32000,
+          `MCP monthly quota exceeded (${check.calls}/${check.limit} calls used). Upgrade your plan for more calls.`);
+      }
+      gated = true;
+    }
     let outcome: { readonly result?: Record<string, unknown>; readonly error?: Record<string, unknown> };
     try {
       outcome = await callTool(store, auth, name, params, now());
     } catch (error) {
+      if (gated) await quotaGate?.record(auth.userId);
       if (error instanceof ApiError) throw error;
       if (error instanceof Error && error.message === 'invalid_params') {
         return jsonRpcError(id, -32602, 'The tools/call params are invalid.');
       }
       throw error;
     }
+    if (gated) await quotaGate?.record(auth.userId);
     if (outcome.error !== undefined) {
       return jsonRpcError(id, outcome.error['code'] as number, outcome.error['message'] as string,
         (outcome.error as JsonRecord)['data']);

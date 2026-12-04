@@ -43,6 +43,7 @@
   "pricingProPrice": "$5",
   "pricingProPeriod": "/ mois",
   "pricingProYearly": "ou $49 / an",
+  "pricingYearlyWithAmount": "ou {{amount}} / an",
   "pricingProDesc": "Édition officielle. Aucun serveur à gérer.",
   "pricingProF1": "Tout ce qui est inclus dans Gratuit",
   "pricingProF2": "1 Go de stockage",

@@ -17,7 +17,7 @@ export interface Logger {
   log(entry: RequestLogEntry): void;
 }
 
-export type ApiErrorStatus = 400 | 401 | 403 | 404 | 409 | 410 | 426 | 429 | 503;
+export type ApiErrorStatus = 400 | 401 | 402 | 403 | 404 | 409 | 410 | 426 | 429 | 503;
 type ErrorResponseStatus = ApiErrorStatus | 500;
 
 const consoleLogger: Logger = {

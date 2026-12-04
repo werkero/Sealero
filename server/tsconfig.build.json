@@ -11,6 +11,6 @@
     "incremental": true,
     "tsBuildInfoFile": "./dist/.tsbuildinfo"
   },
-  "include": ["*.ts", "routes/**/*.ts", "middleware/**/*.ts", "db/**/*.ts", "crypto/**/*.ts", "services/**/*.ts"],
+  "include": ["*.ts", "routes/**/*.ts", "middleware/**/*.ts", "db/**/*.ts", "crypto/**/*.ts", "services/**/*.ts", "billing/**/*.ts"],
   "exclude": ["node_modules", "dist", "test"]
 }

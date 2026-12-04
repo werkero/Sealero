@@ -27,6 +27,7 @@
 -- Changes in v1.52: server tables 20 -> 21. New table error_logs (fingerprint/level/message/stack/endpoint/user_id/metadata/count/first_seen_at/last_seen_at/status/resolved_by/resolved_at).
 -- Changes in v1.52: server tables 21 -> 23. New tables announcements (title/body/level/status/published_at/expires_at/created_by) and announcement_reads (announcement_id + user_id composite PK).
 -- Changes in v1.52: user_preferences adds 5 notification columns (notify_announcements/notify_info/notify_warning/notify_maintenance, all BOOLEAN DEFAULT TRUE, plus notify_email BOOLEAN DEFAULT FALSE, opt-in); no new table, server tables stay 23.
+-- Changes in v1.55: server tables 23 -> 31. New tables plans, plan_prices, billing_providers, subscriptions, payments, webhook_events, mcp_monthly_usage, gift_codes (System Design v1.55 §3.1); plans seeded with free/pro/cloud; billing_providers seeded with dodo/test and dodo/live (keys NULL, inactive); permissions catalog 22 -> 24 rows (billing:read, billing:manage), admin granted all 24.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
@@ -152,7 +153,7 @@ CREATE TABLE permissions (
     description TEXT
 );
 
--- Permission catalog (System Design v1.48 §3.1): 22 rows, idempotent.
+-- Permission catalog (System Design v1.48 §3.1): 24 rows, idempotent.
 INSERT INTO permissions (key, module, description) VALUES
     ('overview:read', 'overview', '看控制台总览与用户趋势'),
     ('users:read', 'users', '看用户列表与详情'),
@@ -175,7 +176,9 @@ INSERT INTO permissions (key, module, description) VALUES
     ('security:read', 'security', '看安全中心'),
     ('health:read', 'health', '看系统健康与任务'),
     ('errors:read', 'errors', '看错误日志'),
-    ('errors:resolve', 'errors', '处理、重开错误日志')
+    ('errors:resolve', 'errors', '处理、重开错误日志'),
+    ('billing:read', 'billing', '看订阅、支付记录、价格映射、支付商与赠礼码'),
+    ('billing:manage', 'billing', '改价格映射、切换支付商、管理赠礼码')
 ON CONFLICT (key) DO NOTHING;
 
 -- role_permissions 角色权限关联表
@@ -187,7 +190,7 @@ CREATE TABLE role_permissions (
     PRIMARY KEY (role_id, permission_id)
 );
 
--- The admin role gets all 22 permissions (System Design v1.48 §3.1); the user
+-- The admin role gets all 24 permissions (System Design v1.48 §3.1); the user
 -- role gets none; super_admin is treated in code as having all permissions
 -- and is never granted through this table. Idempotent.
 INSERT INTO role_permissions (role_id, permission_id)
@@ -388,6 +391,134 @@ CREATE TABLE announcement_reads (
     PRIMARY KEY (announcement_id, user_id)
 );
 
+-- plans 档位目录表 (System Design v1.55 §3.1)
+CREATE TABLE plans (
+    code TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    storage_limit_bytes BIGINT NOT NULL,
+    mcp_monthly_limit INTEGER,
+    browser_extension BOOLEAN NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    sort_order INTEGER NOT NULL
+);
+
+-- Plans seed (System Design v1.55 §3.1): free 100MB / MCP 100, pro 1GB, cloud 10GB.
+INSERT INTO plans (code, name, storage_limit_bytes, mcp_monthly_limit, browser_extension, is_active, sort_order) VALUES
+    ('free', 'Free', 104857600, 100, FALSE, TRUE, 1),
+    ('pro', 'Pro', 1073741824, NULL, TRUE, TRUE, 2),
+    ('cloud', 'Cloud', 10737418240, NULL, TRUE, TRUE, 3)
+ON CONFLICT (code) DO NOTHING;
+
+-- plan_prices 价格映射表 (System Design v1.55 §3.1)
+CREATE TABLE plan_prices (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    plan_code TEXT NOT NULL REFERENCES plans(code),
+    provider TEXT NOT NULL,
+    interval TEXT NOT NULL CHECK (interval IN ('month', 'year')),
+    provider_product_id TEXT,
+    provider_price_id TEXT,
+    amount_cents INTEGER NOT NULL,
+    currency TEXT NOT NULL DEFAULT 'USD',
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    UNIQUE (plan_code, provider, interval)
+);
+
+-- billing_providers 支付商表 (System Design v1.55 §3.1)
+-- api_key_enc / webhook_secret_enc / webhook_secret_prev_enc are AES-256-GCM
+-- ciphertexts (base64), encrypted with APP_KEY; never plaintext, never returned by any API.
+CREATE TABLE billing_providers (
+    provider TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('test', 'live')),
+    is_active BOOLEAN NOT NULL DEFAULT FALSE,
+    api_key_enc TEXT,
+    webhook_secret_enc TEXT,
+    webhook_secret_prev_enc TEXT,
+    display_name TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (provider, mode)
+);
+CREATE UNIQUE INDEX billing_providers_one_active_idx ON billing_providers (is_active) WHERE is_active;
+
+-- billing_providers seed (System Design v1.55 §3.1): keys NULL, both inactive.
+INSERT INTO billing_providers (provider, mode, is_active, display_name) VALUES
+    ('dodo', 'test', FALSE, 'Dodo (Test)'),
+    ('dodo', 'live', FALSE, 'Dodo (Live)')
+ON CONFLICT (provider, mode) DO NOTHING;
+
+-- subscriptions 订阅表 (System Design v1.55 §3.1)
+CREATE TABLE subscriptions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    provider_customer_id TEXT,
+    provider_subscription_id TEXT NOT NULL,
+    plan_code TEXT NOT NULL REFERENCES plans(code),
+    status TEXT NOT NULL CHECK (status IN ('active', 'past_due', 'expired', 'failed')),
+    current_period_start TIMESTAMPTZ NOT NULL,
+    current_period_end TIMESTAMPTZ NOT NULL,
+    cancel_at_period_end BOOLEAN NOT NULL DEFAULT FALSE,
+    source TEXT NOT NULL DEFAULT 'checkout' CHECK (source IN ('checkout', 'gift')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (provider, provider_subscription_id)
+);
+CREATE INDEX subscriptions_user_id_idx ON subscriptions (user_id);
+CREATE UNIQUE INDEX subscriptions_one_active_per_user_idx ON subscriptions (user_id) WHERE status IN ('active', 'past_due');
+
+-- payments 支付记录表 (System Design v1.55 §3.1)
+CREATE TABLE payments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    subscription_id UUID REFERENCES subscriptions(id) ON DELETE SET NULL,
+    provider TEXT NOT NULL,
+    provider_payment_id TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    currency TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('succeeded', 'failed', 'refunded', 'processing')),
+    charge_type TEXT NOT NULL CHECK (charge_type IN ('new', 'renewal', 'plan_change')),
+    paid_at TIMESTAMPTZ,
+    UNIQUE (provider, provider_payment_id)
+);
+CREATE INDEX payments_user_id_idx ON payments (user_id);
+
+-- webhook_events webhook 事件表 (System Design v1.55 §3.1)
+CREATE TABLE webhook_events (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    provider TEXT NOT NULL,
+    webhook_id TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('received', 'processed', 'failed')),
+    received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    processed_at TIMESTAMPTZ,
+    error TEXT,
+    UNIQUE (provider, webhook_id)
+);
+
+-- mcp_monthly_usage MCP 月用量表 (System Design v1.55 §3.1)
+CREATE TABLE mcp_monthly_usage (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    month TEXT NOT NULL CHECK (month ~ '^[0-9]{4}-[0-9]{2}$'),
+    calls INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, month)
+);
+
+-- gift_codes 赠礼码表 (System Design v1.55 §3.1)
+CREATE TABLE gift_codes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code TEXT NOT NULL UNIQUE,
+    plan_code TEXT NOT NULL REFERENCES plans(code),
+    interval TEXT NOT NULL DEFAULT 'year' CHECK (interval IN ('month', 'year')),
+    status TEXT NOT NULL CHECK (status IN ('unused', 'redeemed', 'expired', 'revoked')),
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    redeemed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    redeemed_at TIMESTAMPTZ,
+    subscription_id UUID REFERENCES subscriptions(id) ON DELETE SET NULL
+);
+
 -- updated_at 触发器（第 10 条定稿：触发器，不用应用代码显式置）
 CREATE OR REPLACE FUNCTION set_updated_at() RETURNS TRIGGER AS $$
 BEGIN
@@ -414,3 +545,5 @@ CREATE TRIGGER trg_vault_items_updated_at BEFORE UPDATE ON vault_items FOR EACH 
 CREATE TRIGGER trg_devices_updated_at BEFORE UPDATE ON devices FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE TRIGGER trg_user_preferences_updated_at BEFORE UPDATE ON user_preferences FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE TRIGGER trg_announcements_updated_at BEFORE UPDATE ON announcements FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE TRIGGER trg_billing_providers_updated_at BEFORE UPDATE ON billing_providers FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE TRIGGER trg_subscriptions_updated_at BEFORE UPDATE ON subscriptions FOR EACH ROW EXECUTE FUNCTION set_updated_at();

@@ -10,6 +10,45 @@ export interface DeviceListItem {
   lastActiveAt: string | null
 }
 
+/** Billing plan view (GET /v1/billing/subscription, System Design §5.1). */
+export interface BillingPlanView {
+  code: 'free' | 'pro' | 'cloud'
+  name: string
+  storageLimitBytes: number
+  mcpMonthlyLimit: number | null
+  browserExtension: boolean
+}
+
+/** The user's current subscription, if any (GET /v1/billing/subscription). */
+export interface BillingSubscription {
+  id: string
+  provider: 'dodo' | 'gift'
+  planCode: string
+  status: 'active' | 'past_due' | 'expired' | 'failed'
+  currentPeriodStart: string
+  currentPeriodEnd: string
+  cancelAtPeriodEnd: boolean
+  source: 'checkout' | 'gift'
+}
+
+/** One payment record (GET /v1/billing/payments). */
+export interface BillingPayment {
+  id: string
+  subscriptionId: string | null
+  provider: string
+  amountCents: number
+  currency: string
+  status: 'succeeded' | 'failed' | 'refunded' | 'processing'
+  chargeType: 'new' | 'renewal' | 'plan_change'
+  paidAt: string | null
+}
+
+/** Current usage counters (GET /v1/billing/subscription). */
+export interface BillingUsage {
+  storageUsedBytes: number
+  mcpUsed: number
+}
+
 export interface VaultKeyUploadInput {
   wrapped_dek: string
   nonce: string
@@ -221,6 +260,22 @@ export interface VaultClient {
   listDevices(signal?: AbortSignal): Promise<DeviceListItem[]>
   /** Revokes one of the user's devices (DELETE /v1/devices/:id). Revoking logs that device out. */
   revokeDevice(deviceId: string, signal?: AbortSignal): Promise<void>
+  /**
+   * Reads the current billing plan, subscription and usage (GET
+   * /v1/billing/subscription). `billingConfigured` is false on
+   * self-hosted deployments with no payment provider.
+   */
+  getBillingSubscription(signal?: AbortSignal): Promise<{ plan: BillingPlanView; subscription: BillingSubscription | null; usage: BillingUsage; billingConfigured: boolean }>
+  /** Lists payment records, newest first (GET /v1/billing/payments). The cursor is opaque; pass it back unchanged. */
+  listBillingPayments(cursor: string | null, limit?: number, signal?: AbortSignal): Promise<{ payments: BillingPayment[]; hasMore: boolean; nextCursor: string | null }>
+  /** Starts a Dodo checkout for a paid plan (POST /v1/billing/checkout). Returns the URL to redirect the user to. */
+  createBillingCheckout(planCode: 'pro' | 'cloud', interval: 'month' | 'year', signal?: AbortSignal): Promise<{ checkoutUrl: string }>
+  /** Cancels the current subscription at the end of its period (POST /v1/billing/cancel). */
+  cancelBillingSubscription(signal?: AbortSignal): Promise<BillingSubscription>
+  /** Switches to another paid plan (POST /v1/billing/change-plan). */
+  changeBillingPlan(planCode: 'pro' | 'cloud', interval: 'month' | 'year', signal?: AbortSignal): Promise<BillingSubscription>
+  /** Redeems a gift code (POST /v1/billing/gift/redeem). Throws `gift_code_invalid`, `gift_code_expired` or `already_subscribed`. */
+  redeemGiftCode(code: string, signal?: AbortSignal): Promise<BillingSubscription>
   /** The id of this browser's device row, when login stored one. */
   getCurrentDeviceId(): string | undefined
   /**

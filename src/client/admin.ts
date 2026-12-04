@@ -4,6 +4,16 @@ import type {
   AdminAnnouncementListResponse,
   AdminAnnouncementUpdateInput,
   AdminAuditResponse,
+  AdminBillingDodoProductsResponse,
+  AdminBillingGiftCodeResponse,
+  AdminBillingGiftCodesCreateResponse,
+  AdminBillingGiftCodesResponse,
+  AdminBillingPaymentsResponse,
+  AdminBillingPlanPriceResponse,
+  AdminBillingPlanPricesResponse,
+  AdminBillingProviderResponse,
+  AdminBillingProvidersResponse,
+  AdminBillingSubscriptionsResponse,
   AdminErrorLogDetail,
   AdminErrorLogListResponse,
   AdminHealthResponse,
@@ -124,6 +134,55 @@ export interface AdminAnnouncementListQuery {
   limit?: number
 }
 
+export interface AdminBillingSubscriptionListQuery {
+  status?: 'all' | 'active' | 'past_due' | 'expired' | 'failed'
+  plan?: 'all' | 'free' | 'pro' | 'cloud'
+  provider?: 'all' | 'dodo' | 'gift'
+  cursor?: string | null
+  limit?: number
+}
+
+export interface AdminBillingPaymentListQuery {
+  status?: 'all' | 'succeeded' | 'failed' | 'refunded' | 'processing'
+  chargeType?: 'all' | 'new' | 'renewal' | 'plan_change'
+  cursor?: string | null
+  limit?: number
+}
+
+export interface AdminBillingGiftCodeListQuery {
+  status?: 'all' | 'unused' | 'redeemed' | 'expired' | 'revoked'
+  cursor?: string | null
+  limit?: number
+}
+
+/**
+ * POST /v1/admin/billing/plan-prices body. `amount_cents` and
+ * `provider_product_id` are alternatives: pass the product id to link an
+ * existing Dodo product, otherwise the server creates one for the amount.
+ */
+export interface AdminBillingPlanPriceCreateInput {
+  plan_code: 'pro' | 'cloud'
+  interval: 'month' | 'year'
+  amount_cents?: number
+  provider_product_id?: string
+}
+
+/** PUT /v1/admin/billing/providers/{provider}/{mode} body: only set keys change; omit the rest. */
+export interface AdminBillingProviderUpdateInput {
+  api_key?: string
+  webhook_secret?: string
+  webhook_secret_prev?: string
+  is_active?: boolean
+}
+
+/** POST /v1/admin/billing/gift-codes body. */
+export interface AdminBillingGiftCodesCreateInput {
+  plan_code: 'pro' | 'cloud'
+  interval: 'year'
+  count: number
+  expires_in_days?: number
+}
+
 export interface AdminClient {
   getOverview(signal?: AbortSignal): Promise<AdminOverviewResponse>
   getOverviewTrend(days: number, signal?: AbortSignal): Promise<AdminOverviewTrendResponse>
@@ -167,6 +226,17 @@ export interface AdminClient {
   listRoleUsers(roleId: string, cursor?: string | null, limit?: number, signal?: AbortSignal): Promise<UsersResponse>
   assignRole(roleId: string, userId: string, signal?: AbortSignal): Promise<AdminRoleAssignResponse>
   removeRole(roleId: string, userId: string, signal?: AbortSignal): Promise<void>
+  listBillingSubscriptions(query: AdminBillingSubscriptionListQuery, signal?: AbortSignal): Promise<AdminBillingSubscriptionsResponse>
+  listBillingPayments(query: AdminBillingPaymentListQuery, signal?: AbortSignal): Promise<AdminBillingPaymentsResponse>
+  listBillingPlanPrices(signal?: AbortSignal): Promise<AdminBillingPlanPricesResponse>
+  createBillingPlanPrice(input: AdminBillingPlanPriceCreateInput, signal?: AbortSignal): Promise<AdminBillingPlanPriceResponse>
+  updateBillingPlanPrice(id: string, input: { amount_cents: number }, signal?: AbortSignal): Promise<AdminBillingPlanPriceResponse>
+  listBillingProviders(signal?: AbortSignal): Promise<AdminBillingProvidersResponse>
+  updateBillingProvider(provider: string, mode: 'test' | 'live', input: AdminBillingProviderUpdateInput, signal?: AbortSignal): Promise<AdminBillingProviderResponse>
+  listBillingDodoProducts(signal?: AbortSignal): Promise<AdminBillingDodoProductsResponse>
+  listBillingGiftCodes(query: AdminBillingGiftCodeListQuery, signal?: AbortSignal): Promise<AdminBillingGiftCodesResponse>
+  createBillingGiftCodes(input: AdminBillingGiftCodesCreateInput, signal?: AbortSignal): Promise<AdminBillingGiftCodesCreateResponse>
+  revokeBillingGiftCode(id: string, signal?: AbortSignal): Promise<AdminBillingGiftCodeResponse>
 }
 
 /**
@@ -509,6 +579,73 @@ export function createAdminClient(options: AdminClientOptions = {}): AdminClient
 
     removeRole(roleId, userId, signal) {
       return request<void>(`/v1/admin/roles/${encodeURIComponent(roleId)}/users/${encodeURIComponent(userId)}`, { method: 'DELETE' }, signal)
+    },
+
+    listBillingSubscriptions(query, signal) {
+      return request<AdminBillingSubscriptionsResponse>(withQuery('/v1/admin/billing/subscriptions', {
+        status: query.status === 'all' ? undefined : query.status,
+        plan: query.plan === 'all' ? undefined : query.plan,
+        provider: query.provider === 'all' ? undefined : query.provider,
+        cursor: query.cursor ?? undefined,
+        limit: query.limit === undefined ? undefined : String(query.limit),
+      }), { method: 'GET' }, signal)
+    },
+
+    listBillingPayments(query, signal) {
+      return request<AdminBillingPaymentsResponse>(withQuery('/v1/admin/billing/payments', {
+        status: query.status === 'all' ? undefined : query.status,
+        charge_type: query.chargeType === 'all' ? undefined : query.chargeType,
+        cursor: query.cursor ?? undefined,
+        limit: query.limit === undefined ? undefined : String(query.limit),
+      }), { method: 'GET' }, signal)
+    },
+
+    listBillingPlanPrices(signal) {
+      return request<AdminBillingPlanPricesResponse>('/v1/admin/billing/plan-prices', { method: 'GET' }, signal)
+    },
+
+    createBillingPlanPrice(input, signal) {
+      return request<AdminBillingPlanPriceResponse>('/v1/admin/billing/plan-prices', {
+        method: 'POST', ...jsonBody(input),
+      }, signal)
+    },
+
+    updateBillingPlanPrice(id, input, signal) {
+      return request<AdminBillingPlanPriceResponse>(`/v1/admin/billing/plan-prices/${encodeURIComponent(id)}`, {
+        method: 'PUT', ...jsonBody(input),
+      }, signal)
+    },
+
+    listBillingProviders(signal) {
+      return request<AdminBillingProvidersResponse>('/v1/admin/billing/providers', { method: 'GET' }, signal)
+    },
+
+    updateBillingProvider(provider, mode, input, signal) {
+      return request<AdminBillingProviderResponse>(`/v1/admin/billing/providers/${encodeURIComponent(provider)}/${encodeURIComponent(mode)}`, {
+        method: 'PUT', ...jsonBody(input),
+      }, signal)
+    },
+
+    listBillingDodoProducts(signal) {
+      return request<AdminBillingDodoProductsResponse>('/v1/admin/billing/dodo-products', { method: 'GET' }, signal)
+    },
+
+    listBillingGiftCodes(query, signal) {
+      return request<AdminBillingGiftCodesResponse>(withQuery('/v1/admin/billing/gift-codes', {
+        status: query.status === 'all' ? undefined : query.status,
+        cursor: query.cursor ?? undefined,
+        limit: query.limit === undefined ? undefined : String(query.limit),
+      }), { method: 'GET' }, signal)
+    },
+
+    createBillingGiftCodes(input, signal) {
+      return request<AdminBillingGiftCodesCreateResponse>('/v1/admin/billing/gift-codes', {
+        method: 'POST', ...jsonBody(input),
+      }, signal)
+    },
+
+    revokeBillingGiftCode(id, signal) {
+      return request<AdminBillingGiftCodeResponse>(`/v1/admin/billing/gift-codes/${encodeURIComponent(id)}/revoke`, { method: 'POST' }, signal)
     },
   }
 }

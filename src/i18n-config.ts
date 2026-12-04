@@ -10,7 +10,7 @@ export const languages = [
 export type Language = (typeof languages)[number]['code']
 
 export const localeStorageKey = 'sealero.language'
-export const namespaces = ['common', 'auth', 'vault', 'settings', 'backup', 'admin'] as const
+export const namespaces = ['common', 'auth', 'vault', 'settings', 'backup', 'admin', 'billing'] as const
 export const i18nOptions = {
   fallbackLng: 'en',
   supportedLngs: languages.map(({ code }) => code),

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Toaster, toast } from 'sonner'
-import { Archive, Bell, Check, ChevronLeft, ChevronUp, Copy, Eye, EyeOff, Languages, LayoutGrid, Lock, LogOut, PanelLeft, Search, Settings, Shield, ShieldCheck, Smartphone, Sparkles, Star, Sun, User, X } from 'lucide-react'
+import { Archive, Bell, Check, ChevronLeft, ChevronUp, Copy, Eye, EyeOff, Languages, LayoutGrid, Lock, LogOut, PanelLeft, Plug, Receipt, Search, Settings, Shield, ShieldCheck, Smartphone, Sparkles, Star, Sun, User, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom'
 import { Brand } from './components/Brand'
@@ -232,7 +232,7 @@ function SettingsSidebarNav({ user, onNavigate, onSearchOpen, activeItem }: {
   /** The menu item shown as active; defaults to the account section. */
   activeItem?: string
 }) {
-  const { t } = useTranslation(['common', 'vault', 'settings', 'backup'])
+  const { t } = useTranslation(['common', 'vault', 'settings', 'backup', 'billing'])
   const location = useLocation()
   /** The active item follows the page (activeItem) and falls back to the account section on the Settings page itself. Deriving it (instead of useState) matters because this sidebar stays mounted while the user moves between the settings sub-pages, so an initial value would go stale. */
   const activeId = activeItem ?? 'settings-account-title'
@@ -241,6 +241,7 @@ function SettingsSidebarNav({ user, onNavigate, onSearchOpen, activeItem }: {
     { id: 'notifications', icon: Bell, label: t('settings:notificationsTitle'), path: `/users/${user.id}/notifications` },
     { id: 'devices', icon: Smartphone, label: t('settings:devicesTitle'), path: `/users/${user.id}/devices` },
     { id: 'backup', icon: Archive, label: t('settings:backupTitle'), path: `/users/${user.id}/backup` },
+    { id: 'billing', icon: Receipt, label: t('billing:title'), path: `/users/${user.id}/billing` },
   ]
   const onSectionClick = (section: { id: string; path?: string }) => {
     if (section.path) {
@@ -299,7 +300,7 @@ export function VaultLayout({ user, items, filter, activeNav = filter === 'favor
   items: VaultListItem[]
   filter: VaultFilter
   /** Which nav item shows as selected; defaults to the vault filter ('vault' or 'favorites'). */
-  activeNav?: 'vault' | 'favorites' | 'generator' | 'health' | 'confirmations' | 'none'
+  activeNav?: 'vault' | 'favorites' | 'generator' | 'health' | 'confirmations' | 'mcp' | 'none'
   /** Shows the admin-console entry in the user menu when the session is an admin. */
   isAdmin?: boolean
   /** When true, the sidebar shows the settings menu (back header + settings sections) instead of the vault menu. */
@@ -409,6 +410,12 @@ export function VaultLayout({ user, items, filter, activeNav = filter === 'favor
                 <SidebarMenuButton isActive={activeNav === 'confirmations'} tooltip={t('vault:mcpConfirmations.title')} onClick={() => onNavigate(`/users/${user.id}/confirmations`)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <Check />
                   <span className="group-data-[collapsible=icon]:hidden">{t('vault:mcpConfirmations.title')}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton isActive={activeNav === 'mcp'} tooltip={t('vault:mcp.title')} onClick={() => onNavigate(`/users/${user.id}/mcp`)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
+                  <Plug />
+                  <span className="group-data-[collapsible=icon]:hidden">{t('vault:mcp.title')}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
@@ -584,7 +591,7 @@ function AppShell() {
   }, [activeI18n.resolvedLanguage])
 
   useEffect(() => {
-    const pageTitle = isAdminPath ? t('admin:header.console') : protectedRoute?.screen === 'unlock' ? (lockedAfterLogin ? t('auth:lockedTitle') : t('auth:unlockTitle')) : protectedRoute?.screen === 'setup' ? t('auth:setupVaultTitle') : protectedRoute?.screen === 'generator' ? t('vault:generator.title') : protectedRoute?.screen === 'settings' ? t('settings:title') : protectedRoute?.screen === 'health' ? t('vault:health.title') : protectedRoute?.screen === 'confirmations' ? t('vault:mcpConfirmations.title') : protectedRoute?.itemId ? t('vault:detailEyebrow') : protectedRoute ? t('vault:vaultHeading') : pathname === '/login' ? t('auth:loginTitle') : t('common:landingTitle')
+    const pageTitle = isAdminPath ? t('admin:header.console') : protectedRoute?.screen === 'unlock' ? (lockedAfterLogin ? t('auth:lockedTitle') : t('auth:unlockTitle')) : protectedRoute?.screen === 'setup' ? t('auth:setupVaultTitle') : protectedRoute?.screen === 'generator' ? t('vault:generator.title') : protectedRoute?.screen === 'settings' ? t('settings:title') : protectedRoute?.screen === 'health' ? t('vault:health.title') : protectedRoute?.screen === 'confirmations' ? t('vault:mcpConfirmations.title') : protectedRoute?.screen === 'mcp' ? t('vault:mcp.title') : protectedRoute?.itemId ? t('vault:detailEyebrow') : protectedRoute ? t('vault:vaultHeading') : pathname === '/login' ? t('auth:loginTitle') : t('common:landingTitle')
     document.title = `${pageTitle} · Sealero`
   }, [pathname, protectedRoute, isAdminPath, t, activeI18n.resolvedLanguage, lockedAfterLogin])
 

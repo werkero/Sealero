@@ -1,5 +1,5 @@
 import type { EncryptedVaultItemDto, NotificationPreferencesInput, UserAnnouncement, UserPreferences, VaultIdentity, VaultItem, VaultItemInput, VaultListItem, VaultListPageDto } from './types'
-import type { DeviceListItem, VaultClient, VaultKeyRecord, VaultKeyUploadInput } from './contracts'
+import type { DeviceListItem, VaultClient, VaultKeyRecord, VaultKeyUploadInput, BillingPayment, BillingPlanView, BillingSubscription, BillingUsage } from './contracts'
 import { buildBackupContainer, type BackupExportItem } from '../features/settings/backup-export.ts'
 import {
   buildDetailJson,
@@ -240,6 +240,31 @@ function parseUserPreferences(preferences: Record<string, unknown>): UserPrefere
     notify_warning: flag('notify_warning'),
     notify_maintenance: flag('notify_maintenance'),
     notify_email: flag('notify_email', false),
+  }
+}
+
+/** Maps a billing subscription record from snake_case; null when there is no subscription. Throws `invalid_response` on a malformed record. */
+function parseBillingSubscription(value: unknown): BillingSubscription | null {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'object' || Array.isArray(value)) throw new VaultApiError('invalid_response', 500)
+  const record = value as Record<string, unknown>
+  if (typeof record.id !== 'string' || (record.provider !== 'dodo' && record.provider !== 'gift')
+    || typeof record.plan_code !== 'string'
+    || (record.status !== 'active' && record.status !== 'past_due' && record.status !== 'expired' && record.status !== 'failed')
+    || typeof record.current_period_start !== 'string' || typeof record.current_period_end !== 'string'
+    || typeof record.cancel_at_period_end !== 'boolean'
+    || (record.source !== 'checkout' && record.source !== 'gift')) {
+    throw new VaultApiError('invalid_response', 500)
+  }
+  return {
+    id: record.id,
+    provider: record.provider,
+    planCode: record.plan_code,
+    status: record.status,
+    currentPeriodStart: record.current_period_start,
+    currentPeriodEnd: record.current_period_end,
+    cancelAtPeriodEnd: record.cancel_at_period_end,
+    source: record.source,
   }
 }
 
@@ -1071,6 +1096,127 @@ export function createHttpVaultClient(baseUrl = ''): VaultClient {
 
     async revokeDevice(deviceId: string, signal?: AbortSignal): Promise<void> {
       await request<void>(`/v1/devices/${deviceId}`, { method: 'DELETE' }, signal)
+    },
+
+    async getBillingSubscription(signal?: AbortSignal): Promise<{ plan: BillingPlanView; subscription: BillingSubscription | null; usage: BillingUsage; billingConfigured: boolean }> {
+      throwIfAborted(signal)
+      if (!accessToken) throw new VaultApiError('unauthorized', 401)
+      const body = await request<{
+        plan?: unknown
+        subscription?: unknown
+        usage?: unknown
+        billing_configured?: unknown
+      }>('/v1/billing/subscription', { method: 'GET' }, signal)
+      const plan = body.plan as Record<string, unknown> | undefined
+      const usage = body.usage as Record<string, unknown> | undefined
+      if (!plan || typeof plan.code !== 'string' || (plan.code !== 'free' && plan.code !== 'pro' && plan.code !== 'cloud')
+        || typeof plan.name !== 'string' || typeof plan.storage_limit_bytes !== 'number'
+        || (plan.mcp_monthly_limit !== null && typeof plan.mcp_monthly_limit !== 'number')
+        || typeof plan.browser_extension !== 'boolean'
+        || !usage || typeof usage.storage_used_bytes !== 'number' || typeof usage.mcp_used !== 'number'
+        || typeof body.billing_configured !== 'boolean') {
+        throw new VaultApiError('invalid_response', 500)
+      }
+      return {
+        plan: {
+          code: plan.code,
+          name: plan.name,
+          storageLimitBytes: plan.storage_limit_bytes,
+          mcpMonthlyLimit: plan.mcp_monthly_limit as number | null,
+          browserExtension: plan.browser_extension,
+        },
+        subscription: parseBillingSubscription(body.subscription),
+        usage: { storageUsedBytes: usage.storage_used_bytes, mcpUsed: usage.mcp_used },
+        billingConfigured: body.billing_configured,
+      }
+    },
+
+    async listBillingPayments(cursor: string | null, limit = 100, signal?: AbortSignal): Promise<{ payments: BillingPayment[]; hasMore: boolean; nextCursor: string | null }> {
+      throwIfAborted(signal)
+      if (!accessToken) throw new VaultApiError('unauthorized', 401)
+      const query = new URLSearchParams({ limit: String(limit) })
+      if (cursor) query.set('cursor', cursor)
+      const body = await request<{ payments?: unknown; has_more?: unknown; next_cursor?: unknown }>(`/v1/billing/payments?${query.toString()}`, { method: 'GET' }, signal)
+      if (!Array.isArray(body.payments) || typeof body.has_more !== 'boolean' || (body.next_cursor !== null && typeof body.next_cursor !== 'string')) {
+        throw new VaultApiError('invalid_response', 500)
+      }
+      return {
+        payments: body.payments.map((item) => {
+          if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new VaultApiError('invalid_response', 500)
+          const record = item as Record<string, unknown>
+          if (typeof record.id !== 'string' || (record.subscription_id !== null && typeof record.subscription_id !== 'string')
+            || typeof record.provider !== 'string' || typeof record.amount_cents !== 'number' || typeof record.currency !== 'string'
+            || (record.status !== 'succeeded' && record.status !== 'failed' && record.status !== 'refunded' && record.status !== 'processing')
+            || (record.charge_type !== 'new' && record.charge_type !== 'renewal' && record.charge_type !== 'plan_change')
+            || (record.paid_at !== null && typeof record.paid_at !== 'string')) {
+            throw new VaultApiError('invalid_response', 500)
+          }
+          return {
+            id: record.id,
+            subscriptionId: record.subscription_id as string | null,
+            provider: record.provider,
+            amountCents: record.amount_cents,
+            currency: record.currency,
+            status: record.status,
+            chargeType: record.charge_type,
+            paidAt: record.paid_at as string | null,
+          }
+        }),
+        hasMore: body.has_more,
+        nextCursor: body.next_cursor as string | null,
+      }
+    },
+
+    async createBillingCheckout(planCode: 'pro' | 'cloud', interval: 'month' | 'year', signal?: AbortSignal): Promise<{ checkoutUrl: string }> {
+      throwIfAborted(signal)
+      if (!accessToken) throw new VaultApiError('unauthorized', 401)
+      const body = await request<{ checkout_url?: unknown }>('/v1/billing/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan_code: planCode, interval }),
+      }, signal)
+      if (typeof body.checkout_url !== 'string' || !body.checkout_url) {
+        throw new VaultApiError('invalid_response', 500)
+      }
+      return { checkoutUrl: body.checkout_url }
+    },
+
+    async cancelBillingSubscription(signal?: AbortSignal): Promise<BillingSubscription> {
+      throwIfAborted(signal)
+      if (!accessToken) throw new VaultApiError('unauthorized', 401)
+      const body = await request<{ subscription?: unknown }>('/v1/billing/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      }, signal)
+      const subscription = parseBillingSubscription(body.subscription)
+      if (!subscription) throw new VaultApiError('invalid_response', 500)
+      return subscription
+    },
+
+    async changeBillingPlan(planCode: 'pro' | 'cloud', interval: 'month' | 'year', signal?: AbortSignal): Promise<BillingSubscription> {
+      throwIfAborted(signal)
+      if (!accessToken) throw new VaultApiError('unauthorized', 401)
+      const body = await request<{ subscription?: unknown }>('/v1/billing/change-plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan_code: planCode, interval }),
+      }, signal)
+      const subscription = parseBillingSubscription(body.subscription)
+      if (!subscription) throw new VaultApiError('invalid_response', 500)
+      return subscription
+    },
+
+    async redeemGiftCode(code: string, signal?: AbortSignal): Promise<BillingSubscription> {
+      throwIfAborted(signal)
+      if (!accessToken) throw new VaultApiError('unauthorized', 401)
+      const body = await request<{ subscription?: unknown }>('/v1/billing/gift/redeem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: code.trim() }),
+      }, signal)
+      const subscription = parseBillingSubscription(body.subscription)
+      if (!subscription) throw new VaultApiError('invalid_response', 500)
+      return subscription
     },
 
     getCurrentDeviceId(): string | undefined {

@@ -2,6 +2,12 @@ import { useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryO
 import type {
   AdminAnnouncementListQuery,
   AdminAuditListQuery,
+  AdminBillingGiftCodeListQuery,
+  AdminBillingGiftCodesCreateInput,
+  AdminBillingPaymentListQuery,
+  AdminBillingPlanPriceCreateInput,
+  AdminBillingProviderUpdateInput,
+  AdminBillingSubscriptionListQuery,
   AdminClient,
   AdminErrorLogListQuery,
   AdminJobRunListQuery,
@@ -75,6 +81,13 @@ export const adminKeys = {
   announcements: () => [...adminKeys.all, 'announcements'] as const,
   announcementList: (query: AdminAnnouncementListQuery) => [...adminKeys.announcements(), 'list', query] as const,
   announcementDetail: (id: string) => [...adminKeys.announcements(), 'detail', id] as const,
+  billing: () => [...adminKeys.all, 'billing'] as const,
+  billingSubscriptions: (query: AdminBillingSubscriptionListQuery) => [...adminKeys.billing(), 'subscriptions', 'list', query] as const,
+  billingPayments: (query: AdminBillingPaymentListQuery) => [...adminKeys.billing(), 'payments', 'list', query] as const,
+  billingPlanPrices: () => [...adminKeys.billing(), 'plan-prices'] as const,
+  billingProviders: () => [...adminKeys.billing(), 'providers'] as const,
+  billingDodoProducts: () => [...adminKeys.billing(), 'dodo-products'] as const,
+  billingGiftCodes: (query: AdminBillingGiftCodeListQuery) => [...adminKeys.billing(), 'gift-codes', 'list', query] as const,
 }
 
 type QueryOptions<T> = Omit<UseQueryOptions<T, Error>, 'queryKey' | 'queryFn'>
@@ -89,6 +102,7 @@ export type AdminSection =
   | 'health'
   | 'errors'
   | 'announcements'
+  | 'billing'
 
 /**
  * Prefetch the queries a section reads on its first mount, so opening it
@@ -177,6 +191,11 @@ export function prefetchAdminSection(
     case 'announcements': {
       const query: AdminAnnouncementListQuery = { status: 'all', cursor: null, limit: 100 }
       prefetch(adminKeys.announcementList(query), (signal) => adminClient.listAnnouncements(query, signal))
+      break
+    }
+    case 'billing': {
+      const query: AdminBillingSubscriptionListQuery = { status: 'all', plan: 'all', provider: 'all', cursor: null, limit: 100 }
+      prefetch(adminKeys.billingSubscriptions(query), (signal) => adminClient.listBillingSubscriptions(query, signal))
       break
     }
   }
@@ -371,6 +390,54 @@ export function useAnnouncementDetail(adminClient: AdminClient, id: string | nul
     queryKey: adminKeys.announcementDetail(id ?? ''),
     queryFn: ({ signal }) => adminClient.getAnnouncement(id as string, signal),
     enabled: id !== null,
+    ...options,
+  })
+}
+
+export function useBillingSubscriptions(adminClient: AdminClient, query: AdminBillingSubscriptionListQuery, options?: QueryOptions<Awaited<ReturnType<AdminClient['listBillingSubscriptions']>>>) {
+  return useQuery({
+    queryKey: adminKeys.billingSubscriptions(query),
+    queryFn: ({ signal }) => adminClient.listBillingSubscriptions(query, signal),
+    ...options,
+  })
+}
+
+export function useBillingPayments(adminClient: AdminClient, query: AdminBillingPaymentListQuery, options?: QueryOptions<Awaited<ReturnType<AdminClient['listBillingPayments']>>>) {
+  return useQuery({
+    queryKey: adminKeys.billingPayments(query),
+    queryFn: ({ signal }) => adminClient.listBillingPayments(query, signal),
+    ...options,
+  })
+}
+
+export function useBillingPlanPrices(adminClient: AdminClient, options?: QueryOptions<Awaited<ReturnType<AdminClient['listBillingPlanPrices']>>>) {
+  return useQuery({
+    queryKey: adminKeys.billingPlanPrices(),
+    queryFn: ({ signal }) => adminClient.listBillingPlanPrices(signal),
+    ...options,
+  })
+}
+
+export function useBillingProviders(adminClient: AdminClient, options?: QueryOptions<Awaited<ReturnType<AdminClient['listBillingProviders']>>>) {
+  return useQuery({
+    queryKey: adminKeys.billingProviders(),
+    queryFn: ({ signal }) => adminClient.listBillingProviders(signal),
+    ...options,
+  })
+}
+
+export function useBillingDodoProducts(adminClient: AdminClient, options?: QueryOptions<Awaited<ReturnType<AdminClient['listBillingDodoProducts']>>>) {
+  return useQuery({
+    queryKey: adminKeys.billingDodoProducts(),
+    queryFn: ({ signal }) => adminClient.listBillingDodoProducts(signal),
+    ...options,
+  })
+}
+
+export function useBillingGiftCodes(adminClient: AdminClient, query: AdminBillingGiftCodeListQuery, options?: QueryOptions<Awaited<ReturnType<AdminClient['listBillingGiftCodes']>>>) {
+  return useQuery({
+    queryKey: adminKeys.billingGiftCodes(query),
+    queryFn: ({ signal }) => adminClient.listBillingGiftCodes(query, signal),
     ...options,
   })
 }
@@ -597,6 +664,58 @@ export function useReopenErrorLog(adminClient: AdminClient) {
     mutationFn: (id: string) => adminClient.reopenErrorLog(id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.errors() })
+    },
+  })
+}
+
+export function useCreateBillingPlanPrice(adminClient: AdminClient) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: AdminBillingPlanPriceCreateInput) => adminClient.createBillingPlanPrice(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminKeys.billingPlanPrices() })
+    },
+  })
+}
+
+export function useUpdateBillingPlanPrice(adminClient: AdminClient) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: { amount_cents: number } }) =>
+      adminClient.updateBillingPlanPrice(id, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminKeys.billingPlanPrices() })
+    },
+  })
+}
+
+export function useUpdateBillingProvider(adminClient: AdminClient) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ provider, mode, input }: { provider: string; mode: 'test' | 'live'; input: AdminBillingProviderUpdateInput }) =>
+      adminClient.updateBillingProvider(provider, mode, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminKeys.billingProviders() })
+    },
+  })
+}
+
+export function useCreateBillingGiftCodes(adminClient: AdminClient) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: AdminBillingGiftCodesCreateInput) => adminClient.createBillingGiftCodes(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [...adminKeys.billing(), 'gift-codes'] })
+    },
+  })
+}
+
+export function useRevokeBillingGiftCode(adminClient: AdminClient) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => adminClient.revokeBillingGiftCode(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [...adminKeys.billing(), 'gift-codes'] })
     },
   })
 }

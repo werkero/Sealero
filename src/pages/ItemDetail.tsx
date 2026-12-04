@@ -137,6 +137,8 @@ export function ItemDetail({ vaultClient, user, item, items, isAdmin, autoLockMi
         <div className="w-full space-y-4 p-8 max-[760px]:p-4">
           <ItemEditor
             initial={item}
+            userId={user.id}
+            onNavigate={onNavigate}
             onSave={async (input) => {
               const updated = await onUpdateItem(item.id, input)
               if (updated) {

@@ -119,6 +119,8 @@ export function VaultList({ vaultClient, user, items, isAdmin, autoLockMinutes, 
               key={editingItem?.id ?? 'new'}
               initial={editingItem}
               bare
+              userId={user.id}
+              onNavigate={onNavigate}
               onSave={async (input) => {
                 if (editingItem) {
                   const updated = await onUpdateItem(editingItem.id, input)

@@ -4,6 +4,7 @@ import { ApiError } from '../app.js';
 import type { JwtKeySet } from '../auth/jwt.js';
 import { handleMcpRequest } from '../services/mcp.js';
 import type { McpAuth, McpStore } from '../services/mcp.js';
+import type { McpQuotaGate } from '../billing/entitlements.js';
 import { InvalidOAuthAccessTokenError, verifyOAuthAccessToken } from '../oauth/oauth-service.js';
 import { hashOAuthToken } from '../oauth/oauth-service.js';
 
@@ -94,6 +95,7 @@ export function createMcpRoutes(
   policyVersion: string,
   jwtKeys: JwtKeySet,
   now: () => Date = () => new Date(),
+  quotaGate?: McpQuotaGate,
 ): Hono<McpEnvironment> {
   const routes = new Hono<McpEnvironment>();
   routes.use('/mcp', requireOAuthAccessToken(jwtKeys, store, policyVersion, now));
@@ -105,7 +107,7 @@ export function createMcpRoutes(
     } catch {
       throw new ApiError(400, 'invalid_request', 'The request body must be valid JSON.');
     }
-    const response = await handleMcpRequest(store, body, context.get('oauth'), now);
+    const response = await handleMcpRequest(store, body, context.get('oauth'), now, quotaGate);
     if (response === null) {
       // JSON-RPC notification: accepted, no response.
       return context.body(null, 202);

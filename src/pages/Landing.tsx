@@ -9,7 +9,7 @@ import { ThemeToggle } from '../components/ThemeToggle'
 import { Button } from '../components/ui/button'
 import { Badge } from '../components/ui/badge'
 import { Card } from '../components/ui/card'
-import type { VaultIdentity } from '../client/contracts'
+import type { VaultClient, VaultIdentity } from '../client/contracts'
 import type { AppearancePreference } from '../features/settings/preferences'
 import { FooterStatus } from '../features/api-health/FooterStatus'
 
@@ -236,8 +236,90 @@ function AppDownload() {
   )
 }
 
-function Pricing({ user, onNavigate }: { user: VaultIdentity | null; onNavigate: (path: string) => void }) {
-  const { t } = useTranslation('common')
+/** Same display rule as BillingPage: whole dollars without decimals. */
+function formatAmount(amountCents: number): string {
+  const dollars = amountCents / 100
+  return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`
+}
+
+type ApiPlanAmounts = { month?: number; year?: number }
+
+/**
+ * Strict shape check for GET /v1/billing/plans. Structural problems
+ * (not an object, plans not an array, a plan not an object, prices not
+ * an array) fail the whole response; a single unusable price entry is
+ * skipped so only that amount falls back. Non-USD prices are skipped:
+ * the landing renders amounts with a $ sign.
+ */
+function parsePublicPlanPrices(value: unknown): Partial<Record<'pro' | 'cloud', ApiPlanAmounts>> | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+  const plans = (value as Record<string, unknown>)['plans']
+  if (!Array.isArray(plans)) return null
+  const result: Partial<Record<'pro' | 'cloud', ApiPlanAmounts>> = {}
+  for (const plan of plans) {
+    if (typeof plan !== 'object' || plan === null || Array.isArray(plan)) return null
+    const record = plan as Record<string, unknown>
+    if (record['code'] !== 'pro' && record['code'] !== 'cloud') continue
+    const prices = record['prices']
+    if (!Array.isArray(prices)) return null
+    const amounts: ApiPlanAmounts = {}
+    for (const price of prices) {
+      if (typeof price !== 'object' || price === null || Array.isArray(price)) return null
+      const priceRecord = price as Record<string, unknown>
+      if (priceRecord['currency'] !== 'USD') continue
+      const cents = priceRecord['amount_cents']
+      if (typeof cents !== 'number' || !Number.isInteger(cents) || cents < 0) continue
+      if (priceRecord['interval'] === 'month') amounts.month = cents
+      else if (priceRecord['interval'] === 'year') amounts.year = cents
+    }
+    result[record['code'] as 'pro' | 'cloud'] = amounts
+  }
+  return result
+}
+
+function Pricing({ user, vaultClient, onNavigate }: { user: VaultIdentity | null; vaultClient?: VaultClient; onNavigate: (path: string) => void }) {
+  const { t } = useTranslation(['common', 'billing'])
+  const [buyingPlan, setBuyingPlan] = useState<'pro' | 'cloud' | null>(null)
+  const [checkoutError, setCheckoutError] = useState(false)
+  /**
+   * Amounts from GET /v1/billing/plans (the admin-managed price table).
+   * Null until a usable response arrives; any failure leaves the built-in
+   * i18n copy in place, per value — a missing yearly price only falls
+   * that line back, never the whole section.
+   */
+  const [apiPrices, setApiPrices] = useState<Partial<Record<'pro' | 'cloud', { month?: number; year?: number }>> | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    const base = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
+    void fetch(`${base}/v1/billing/plans`, {
+      method: 'GET',
+      headers: { accept: 'application/json' },
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) return
+        const parsed = parsePublicPlanPrices(await response.json().catch(() => null))
+        if (parsed !== null) setApiPrices(parsed)
+      })
+      .catch(() => { /* The built-in copy stays. */ })
+    return () => controller.abort()
+  }, [])
+  const buyPlan = async (planCode: 'pro' | 'cloud') => {
+    if (!vaultClient || buyingPlan) return
+    setCheckoutError(false)
+    setBuyingPlan(planCode)
+    try {
+      // The card shows the monthly price, so checkout starts monthly;
+      // yearly is switched to later on the billing page.
+      const { checkoutUrl } = await vaultClient.createBillingCheckout(planCode, 'month')
+      window.location.href = checkoutUrl
+    } catch {
+      setCheckoutError(true)
+      setBuyingPlan(null)
+    }
+  }
   const ctaButtonClass = 'mt-[10px] h-12 w-full justify-center rounded-[11px]! px-[18px] font-[620]! text-sm! duration-[140ms] hover:-translate-y-px motion-reduce:transition-none motion-reduce:animate-none'
   const featureItemClass = "relative py-[7px] pl-6 text-sm leading-[1.55] text-[#414958] dark:text-[oklch(0.865_0.01_264.5)] before:absolute before:left-[2px] before:top-[9px] before:h-2 before:w-[14px] before:border-b-2 before:border-l-2 before:border-primary before:content-[''] before:[transform:rotate(-45deg)_translateY(-2px)]"
   return (
@@ -284,10 +366,10 @@ function Pricing({ user, onNavigate }: { user: VaultIdentity | null; onNavigate:
         <Card className="gap-[0px] rounded-[16px]! px-7 py-7 [box-shadow:0_0_#0000] transition-transform duration-200 hover:-translate-y-1 motion-reduce:transition-none motion-reduce:animate-none max-[390px]:px-[22px] max-[390px]:py-[22px]">
           <h3 className="m-0 text-lg font-[650] text-foreground">{t('pricingProName')}</h3>
           <p className="mt-[14px] text-[40px] font-[650] leading-none tracking-[-0.04em] text-foreground">
-            {t('pricingProPrice')}
+            {apiPrices?.pro?.month === undefined ? t('pricingProPrice') : formatAmount(apiPrices.pro.month)}
             <span className="ml-1.5 text-sm font-medium tracking-normal text-muted-foreground">{t('pricingProPeriod')}</span>
           </p>
-          <p className="mt-2 text-[13px] text-muted-foreground">{t('pricingProYearly')}</p>
+          <p className="mt-2 text-[13px] text-muted-foreground">{apiPrices?.pro?.year === undefined ? t('pricingProYearly') : t('pricingYearlyWithAmount', { amount: formatAmount(apiPrices.pro.year) })}</p>
           <p className="mt-3 text-sm leading-[1.6] text-muted-foreground">{t('pricingProDesc')}</p>
           <ul className="my-5 flex-1 list-none p-0">
             <li className={featureItemClass}>{t('pricingProF1')}</li>
@@ -298,7 +380,11 @@ function Pricing({ user, onNavigate }: { user: VaultIdentity | null; onNavigate:
             <li className={featureItemClass}>{t('pricingProF6')}</li>
             <li className={featureItemClass}>{t('pricingProF7')}</li>
           </ul>
-          {user ? null : (
+          {user ? (
+            <Button className={ctaButtonClass} disabled={buyingPlan !== null} onClick={() => void buyPlan('pro')}>
+              {t('pricingProCta')}
+            </Button>
+          ) : (
             <Button asChild className={ctaButtonClass}>
               <a href="/register" onClick={(event) => { event.preventDefault(); onNavigate('/register') }}>
                 {t('pricingProCta')}
@@ -309,16 +395,20 @@ function Pricing({ user, onNavigate }: { user: VaultIdentity | null; onNavigate:
         <Card className="gap-[0px] rounded-[16px]! border-primary px-7 py-7 [box-shadow:0_0_0_1px_var(--primary)] transition-transform duration-200 hover:-translate-y-1 motion-reduce:transition-none motion-reduce:animate-none max-[390px]:px-[22px] max-[390px]:py-[22px]">
           <h3 className="m-0 text-lg font-[650] text-foreground">{t('pricingCloudName')}</h3>
           <p className="mt-[14px] text-[40px] font-[650] leading-none tracking-[-0.04em] text-foreground">
-            {t('pricingCloudPrice')}
+            {apiPrices?.cloud?.month === undefined ? t('pricingCloudPrice') : formatAmount(apiPrices.cloud.month)}
             <span className="ml-1.5 text-sm font-medium tracking-normal text-muted-foreground">{t('pricingCloudPeriod')}</span>
           </p>
-          <p className="mt-2 text-[13px] text-muted-foreground">{t('pricingCloudYearly')}</p>
+          <p className="mt-2 text-[13px] text-muted-foreground">{apiPrices?.cloud?.year === undefined ? t('pricingCloudYearly') : t('pricingYearlyWithAmount', { amount: formatAmount(apiPrices.cloud.year) })}</p>
           <p className="mt-3 text-sm leading-[1.6] text-muted-foreground">{t('pricingCloudDesc')}</p>
           <ul className="my-5 flex-1 list-none p-0">
             <li className={featureItemClass}>{t('pricingCloudF1')}</li>
             <li className={featureItemClass}>{t('pricingCloudF2')}</li>
           </ul>
-          {user ? null : (
+          {user ? (
+            <Button className={ctaButtonClass} disabled={buyingPlan !== null} onClick={() => void buyPlan('cloud')}>
+              {t('pricingCloudCta')}
+            </Button>
+          ) : (
             <Button asChild className={ctaButtonClass}>
               <a href="/register" onClick={(event) => { event.preventDefault(); onNavigate('/register') }}>
                 {t('pricingCloudCta')}
@@ -327,6 +417,7 @@ function Pricing({ user, onNavigate }: { user: VaultIdentity | null; onNavigate:
           )}
         </Card>
       </div>
+      {checkoutError ? <p className="mt-4 text-sm font-medium text-destructive" role="alert">{t('billing:plan.checkoutFailed')}</p> : null}
     </motion.section>
   )
 }
@@ -428,7 +519,7 @@ function PublicFooter({ onNavigate }: { onNavigate: (path: string) => void }) {
   )
 }
 
-export default function Landing({ user, onNavigate, onAppearanceChange }: { user: VaultIdentity | null; onNavigate: (path: string) => void; onAppearanceChange: (preference: AppearancePreference) => void }) {
+export default function Landing({ user, vaultClient, onNavigate, onAppearanceChange }: { user: VaultIdentity | null; vaultClient?: VaultClient; onNavigate: (path: string) => void; onAppearanceChange: (preference: AppearancePreference) => void }) {
   const { t } = useTranslation(['common', 'auth'])
   const reduceMotion = useReducedMotion()
   const title = t('common:landingTitle')
@@ -501,7 +592,7 @@ export default function Landing({ user, onNavigate, onAppearanceChange }: { user
         </main>
         <AiCall />
         <AppDownload />
-        <Pricing user={user} onNavigate={onNavigate} />
+        <Pricing user={user} vaultClient={vaultClient} onNavigate={onNavigate} />
         <Faq />
         <PublicFooter onNavigate={onNavigate} />
       </div>

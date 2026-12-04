@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Activity, Bug, ChevronLeft, Eye, HeartPulse, LayoutGrid, Mail, Megaphone, MoreVertical, Pencil, Plus, ScrollText, Search, Settings, Shield, ShieldAlert, SlidersHorizontal, Smartphone, Trash2, TrendingDown, TrendingUp, UserPlus, Users as UsersIcon } from 'lucide-react'
+import { Activity, Bug, ChevronLeft, CreditCard, Eye, Gift, HeartPulse, LayoutGrid, Mail, Megaphone, MoreVertical, Pencil, Plus, Plug, Receipt, ScrollText, Search, Settings, Shield, ShieldAlert, SlidersHorizontal, Smartphone, Tag, Trash2, TrendingDown, TrendingUp, UserPlus, Users as UsersIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { BackendShell } from '../App'
@@ -25,6 +25,7 @@ import { PanelSkeleton, SectionSkeleton, TableSkeletonRows } from '../features/a
 import { TablePagination } from '../features/admin/table-pagination'
 import type { AppearancePreference } from '../features/settings/preferences'
 import type { VaultIdentity } from '../client/contracts'
+import type { BillingView } from './AdminBilling'
 import { AdminApiError, createAdminClient, type AdminAuditListQuery, type AdminClient, type AdminUserListQuery } from '../client/admin'
 import {
   prefetchAdminSection,
@@ -91,6 +92,8 @@ const permissionDescriptionKey: Record<string, string> = {
   'health:read': 'healthRead',
   'errors:read': 'errorsRead',
   'errors:resolve': 'errorsResolve',
+  'billing:read': 'billingRead',
+  'billing:manage': 'billingManage',
 }
 
 const Users = lazy(() => import('./Users').then(({ Users: component }) => ({ default: component })))
@@ -98,6 +101,7 @@ const Security = lazy(() => import('./Security').then(({ Security: component }) 
 const Health = lazy(() => import('./Health').then(({ Health: component }) => ({ default: component })))
 const Errors = lazy(() => import('./Errors').then(({ Errors: component }) => ({ default: component })))
 const Announcements = lazy(() => import('./Announcements').then(({ Announcements: component }) => ({ default: component })))
+const Billing = lazy(() => import('./AdminBilling').then(({ AdminBilling: component }) => ({ default: component })))
 
 /**
  * Preload a section's JS chunk (same module the `lazy()` above imports, so
@@ -122,6 +126,9 @@ function preloadSectionChunk(section: AdminSection): void {
       break
     case 'announcements':
       void import('./Announcements')
+      break
+    case 'billing':
+      void import('./AdminBilling')
       break
     default:
       break
@@ -207,6 +214,46 @@ function AdminSecuritySidebarNav({ view, onSelect, onBack }: {
             <ChevronLeft className="size-[18px]" aria-hidden="true" />
           </button>
           <span className="absolute left-1/2 -translate-x-1/2 text-sm font-semibold group-data-[collapsible=icon]:hidden">{t('security.title')}</span>
+        </div>
+        <SidebarMenu className="mt-3 gap-2">
+          {items.map((item) => {
+            const Icon = item.icon
+            return (
+              <SidebarMenuItem key={item.id}>
+                <SidebarMenuButton isActive={view === item.id} tooltip={item.label} onClick={() => onSelect(item.id)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
+                  <Icon />
+                  <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )
+          })}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  )
+}
+
+function AdminBillingSidebarNav({ view, onSelect, onBack }: {
+  view: BillingView
+  onSelect: (view: BillingView) => void
+  onBack: () => void
+}) {
+  const { t } = useTranslation(['billing', 'common'])
+  const items = [
+    { id: 'subscriptions' as const, icon: Receipt, label: t('admin.tabs.subscriptions') },
+    { id: 'payments' as const, icon: CreditCard, label: t('admin.tabs.payments') },
+    { id: 'prices' as const, icon: Tag, label: t('admin.tabs.prices') },
+    { id: 'providers' as const, icon: Plug, label: t('admin.tabs.providers') },
+    { id: 'giftCodes' as const, icon: Gift, label: t('admin.tabs.giftCodes') },
+  ]
+  return (
+    <SidebarGroup>
+      <SidebarGroupContent>
+        <div className="relative mt-3 flex h-10 items-center px-2">
+          <button type="button" onClick={onBack} aria-label={t('common:footerBackHome')} title={t('common:footerBackHome')} className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground">
+            <ChevronLeft className="size-[18px]" aria-hidden="true" />
+          </button>
+          <span className="absolute left-1/2 -translate-x-1/2 text-sm font-semibold group-data-[collapsible=icon]:hidden">{t('navigation')}</span>
         </div>
         <SidebarMenu className="mt-3 gap-2">
           {items.map((item) => {
@@ -335,14 +382,15 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
   onAppearanceChange: (preference: AppearancePreference) => void
   onLogout: () => void
 }) {
-  const { t } = useTranslation(['admin', 'common'])
+  const { t } = useTranslation(['admin', 'common', 'billing'])
   const [section, setSection] = useState<AdminSection>('overview')
   const [settingsView, setSettingsView] = useState<AdminSettingsView>('general')
   const [securityView, setSecurityView] = useState<SecurityTab>('overview')
+  const [billingView, setBillingView] = useState<BillingView>('subscriptions')
   const [userDetailBack, setUserDetailBack] = useState<(() => void) | null>(null)
   const [announcementDetailBack, setAnnouncementDetailBack] = useState<(() => void) | null>(null)
   const [announcementCreateKey, setAnnouncementCreateKey] = useState(0)
-  const sections: AdminSection[] = ['overview', 'users', 'roles', 'settings', 'audit', 'security', 'health', 'errors', 'announcements']
+  const sections: AdminSection[] = ['overview', 'users', 'roles', 'settings', 'audit', 'security', 'health', 'errors', 'announcements', 'billing']
   const adminClient: AdminClient = useMemo(
     () => createAdminClient({ getAccessToken, refreshAccessToken, onSessionExpired: onLogout }),
     [getAccessToken, refreshAccessToken, onLogout],
@@ -369,6 +417,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       : item === 'health' ? can('health:read')
       : item === 'errors' ? can('errors:read')
       : item === 'announcements' ? can('announcements:read')
+      : item === 'billing' ? can('billing:read')
       : can('audit:read'),
   )
 
@@ -1103,7 +1152,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
     if (role === null) return null
     const isNew = role === 'new'
     const isSuperAdmin = role !== 'new' && role.name === 'super_admin'
-    const moduleOrder = ['overview', 'users', 'roles', 'settings', 'audit', 'security', 'health', 'errors', 'announcements']
+    const moduleOrder = ['overview', 'users', 'roles', 'settings', 'audit', 'security', 'health', 'errors', 'announcements', 'billing']
     const grouped = moduleOrder
       .map((module) => ({ module, permissions: (roleCatalog ?? []).filter((permission) => permission.module === module) }))
       .filter((group) => group.permissions.length > 0)
@@ -1142,7 +1191,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
                   return (
                     <div key={module} className="rounded-lg border bg-muted/40 p-3">
                       <div className="mb-2 flex items-center justify-between gap-2">
-                        <p className="text-xs font-semibold text-foreground">{t(`permissions.modules.${module}`)}</p>
+                        <p className="text-xs font-semibold text-foreground">{module === 'billing' ? t('billing:permissions.modules.billing') : t(`permissions.modules.${module}`)}</p>
                         <span className="flex items-center gap-2">
                           <span className="text-xs text-muted-foreground">{selectedCount}/{moduleKeys.length}</span>
                           {!isSuperAdmin ? (
@@ -1157,7 +1206,9 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
                             <span>
                               <code className="text-foreground">{permission.key}</code>
                               {' — '}
-                              {t(`permissions.descriptions.${permissionDescriptionKey[permission.key] ?? 'overviewRead'}`)}
+                              {permission.key.startsWith('billing:')
+                                ? t(`billing:permissions.descriptions.${permissionDescriptionKey[permission.key]}`)
+                                : t(`permissions.descriptions.${permissionDescriptionKey[permission.key] ?? 'overviewRead'}`)}
                             </span>
                           </Label>
                         ))}
@@ -1349,7 +1400,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       user={user}
       onNavigate={onNavigate}
       onLogout={onLogout}
-      title={section === 'users' && userDetailBack ? t('users.detailsTitle') : section === 'overview' ? t('overview.title') : section === 'users' ? t('users.title') : section === 'roles' && editingRole !== null ? (editingRole === 'new' ? t('roles.newRole') : editingRole.name === 'super_admin' ? t('roles.viewRole') : t('roles.editRole')) : section === 'roles' && detailRole !== null ? detailRole.name : section === 'roles' ? t('roles.title') : section === 'settings' ? (settingsView === 'smtp' ? 'SMTP' : t('settings.title')) : section === 'security' ? (securityView === 'overview' ? t('security.title') : securityView === 'alerts' ? t('security.tabsAlerts') : securityView === 'logins' ? t('security.tabsLogins') : t('security.tabsDevices')) : section === 'health' ? t('health.title') : section === 'errors' ? t('errors.title') : section === 'announcements' && announcementDetailBack ? t('announcements.detailTitle') : section === 'announcements' ? t('announcements.title') : t('audit.title')}
+      title={section === 'users' && userDetailBack ? t('users.detailsTitle') : section === 'overview' ? t('overview.title') : section === 'users' ? t('users.title') : section === 'roles' && editingRole !== null ? (editingRole === 'new' ? t('roles.newRole') : editingRole.name === 'super_admin' ? t('roles.viewRole') : t('roles.editRole')) : section === 'roles' && detailRole !== null ? detailRole.name : section === 'roles' ? t('roles.title') : section === 'settings' ? (settingsView === 'smtp' ? 'SMTP' : t('settings.title')) : section === 'security' ? (securityView === 'overview' ? t('security.title') : securityView === 'alerts' ? t('security.tabsAlerts') : securityView === 'logins' ? t('security.tabsLogins') : t('security.tabsDevices')) : section === 'health' ? t('health.title') : section === 'errors' ? t('errors.title') : section === 'announcements' && announcementDetailBack ? t('announcements.detailTitle') : section === 'announcements' ? t('announcements.title') : section === 'billing' ? (billingView === 'subscriptions' ? t('billing:admin.tabs.subscriptions') : billingView === 'payments' ? t('billing:admin.tabs.payments') : billingView === 'prices' ? t('billing:admin.tabs.prices') : billingView === 'providers' ? t('billing:admin.tabs.providers') : t('billing:admin.tabs.giftCodes')) : t('audit.title')}
       topbarAction={topbarBack !== null ? (
         <Button type="button" variant="ghost" size="icon" aria-label={section === 'users' ? t('users.backToList') : section === 'announcements' ? t('announcements.backToList') : t('roles.backToList')} onClick={topbarBack}>
           <ChevronLeft className="size-4" aria-hidden="true" />
@@ -1377,19 +1428,21 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
         <AdminSettingsSidebarNav view={settingsView} onSelect={setSettingsView} onBack={() => { setSection('overview'); setSettingsView('general') }} />
       ) : section === 'security' ? (
         <AdminSecuritySidebarNav view={securityView} onSelect={setSecurityView} onBack={() => { setSection('overview'); setSecurityView('overview') }} />
+      ) : section === 'billing' ? (
+        <AdminBillingSidebarNav view={billingView} onSelect={setBillingView} onBack={() => { setSection('overview'); setBillingView('subscriptions') }} />
       ) : (
         <SidebarGroup>
           <SidebarGroupContent>
-            {([['overview'], ['users', 'roles'], ['settings', 'audit', 'security', 'health', 'errors', 'announcements']] as AdminSection[][])
+            {([['overview'], ['users', 'billing', 'roles'], ['settings', 'audit', 'security', 'health', 'errors', 'announcements']] as AdminSection[][])
               .map((group) => group.filter((item) => visibleSections.includes(item)))
               .filter((group) => group.length > 0)
               .map((group, groupIndex) => (
                 <SidebarMenu key={group[0]} className={groupIndex === 0 ? 'gap-2' : 'mt-3 gap-2'}>
                   {group.map((item) => (
                     <SidebarMenuItem key={item}>
-                      <SidebarMenuButton isActive={section === item} tooltip={t(`navigation.${item}`)} onClick={() => { setSection(item); if (item === 'settings') setSettingsView('general'); if (item === 'security') setSecurityView('overview') }} onMouseEnter={() => { preloadSectionChunk(item); prefetchAdminSection(queryClient, adminClient, item) }} onFocus={() => { preloadSectionChunk(item); prefetchAdminSection(queryClient, adminClient, item) }} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
-                        {item === 'overview' ? <LayoutGrid /> : item === 'users' ? <UsersIcon /> : item === 'roles' ? <Shield /> : item === 'settings' ? <Settings /> : item === 'security' ? <ShieldAlert /> : item === 'health' ? <HeartPulse /> : item === 'errors' ? <Bug /> : item === 'announcements' ? <Megaphone /> : <ScrollText />}
-                        <span className="group-data-[collapsible=icon]:hidden">{t(`navigation.${item}`)}</span>
+                      <SidebarMenuButton isActive={section === item} tooltip={item === 'billing' ? t('billing:navigation') : t(`navigation.${item}`)} onClick={() => { setSection(item); if (item === 'settings') setSettingsView('general'); if (item === 'security') setSecurityView('overview'); if (item === 'billing') setBillingView('subscriptions') }} onMouseEnter={() => { preloadSectionChunk(item); prefetchAdminSection(queryClient, adminClient, item) }} onFocus={() => { preloadSectionChunk(item); prefetchAdminSection(queryClient, adminClient, item) }} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
+                        {item === 'overview' ? <LayoutGrid /> : item === 'users' ? <UsersIcon /> : item === 'billing' ? <Receipt /> : item === 'roles' ? <Shield /> : item === 'settings' ? <Settings /> : item === 'security' ? <ShieldAlert /> : item === 'health' ? <HeartPulse /> : item === 'errors' ? <Bug /> : item === 'announcements' ? <Megaphone /> : <ScrollText />}
+                        <span className="group-data-[collapsible=icon]:hidden">{item === 'billing' ? t('billing:navigation') : t(`navigation.${item}`)}</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   ))}
@@ -1406,7 +1459,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       </>)}
     >
       <div className="min-w-0 p-8 max-[760px]:p-4">
-        {section === 'overview' ? renderOverview() : section === 'users' ? <Suspense fallback={<SectionSkeleton />}><Users adminClient={adminClient} currentUserId={currentUserId} onDetailBack={setUserDetailBack} can={can} /></Suspense> : section === 'roles' ? renderRoles() : section === 'settings' ? (settingsView === 'smtp' ? renderSettingsSmtp() : renderSettingsGeneral()) : section === 'security' ? <Suspense fallback={<SectionSkeleton />}><Security adminClient={adminClient} view={securityView} /></Suspense> : section === 'health' ? <Suspense fallback={<SectionSkeleton />}><Health adminClient={adminClient} /></Suspense> : section === 'errors' ? <Suspense fallback={<SectionSkeleton />}><Errors adminClient={adminClient} canResolve={can('errors:resolve')} /></Suspense> : section === 'announcements' ? <Suspense fallback={<SectionSkeleton />}><Announcements adminClient={adminClient} canEdit={can('announcements:edit')} canPublish={can('announcements:publish')} onDetailBack={setAnnouncementDetailBack} createRequestKey={announcementCreateKey} /></Suspense> : renderAudit()}
+        {section === 'overview' ? renderOverview() : section === 'users' ? <Suspense fallback={<SectionSkeleton />}><Users adminClient={adminClient} currentUserId={currentUserId} onDetailBack={setUserDetailBack} can={can} /></Suspense> : section === 'roles' ? renderRoles() : section === 'settings' ? (settingsView === 'smtp' ? renderSettingsSmtp() : renderSettingsGeneral()) : section === 'security' ? <Suspense fallback={<SectionSkeleton />}><Security adminClient={adminClient} view={securityView} /></Suspense> : section === 'health' ? <Suspense fallback={<SectionSkeleton />}><Health adminClient={adminClient} /></Suspense> : section === 'errors' ? <Suspense fallback={<SectionSkeleton />}><Errors adminClient={adminClient} canResolve={can('errors:resolve')} /></Suspense> : section === 'announcements' ? <Suspense fallback={<SectionSkeleton />}><Announcements adminClient={adminClient} canEdit={can('announcements:edit')} canPublish={can('announcements:publish')} onDetailBack={setAnnouncementDetailBack} createRequestKey={announcementCreateKey} /></Suspense> : section === 'billing' ? <Suspense fallback={<SectionSkeleton />}><Billing adminClient={adminClient} can={can} view={billingView} /></Suspense> : renderAudit()}
       </div>
     </BackendShell>
   )

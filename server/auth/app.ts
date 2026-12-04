@@ -34,7 +34,9 @@ import { AdminErrorService } from '../admin/error-service.js';
 import { createAdminErrorRoutes, createErrorReportRoutes } from '../admin/errors.js';
 import { AdminAnnouncementService } from '../admin/announcement-service.js';
 import { createAdminAnnouncementRoutes, createUserAnnouncementRoutes } from '../admin/announcements.js';
-import type { AdminAnnouncementStore, AnnouncementNotifier } from '../admin/types.js';
+import type { AdminAnnouncementStore, AdminBillingStore, AnnouncementNotifier } from '../admin/types.js';
+import { AdminBillingService } from '../admin/billing-service.js';
+import { createAdminBillingRoutes } from '../admin/billing.js';
 import { AdminSecurityService } from '../admin/security-service.js';
 import { createAdminSecurityRoutes } from '../admin/security.js';
 import type { AdminRoleStore } from '../admin/types.js';
@@ -50,10 +52,14 @@ import type { McpConfirmationStore, OAuthStore } from '../oauth/types.js';
 import { createOAuthRoutes } from '../routes/oauth.js';
 import { createMcpRoutes } from '../routes/mcp.js';
 import { createMcpConfirmationRoutes } from '../routes/mcp-confirmations.js';
+import { createBillingRoutes, createBillingPublicRoutes, createBillingWebhookRoutes } from '../routes/billing.js';
+import { BillingService } from '../billing/service.js';
+import { createMcpQuotaGate } from '../billing/entitlements.js';
+import type { BillingStore } from '../billing/types.js';
 
 export interface AuthenticatedAppDependencies {
   readonly store: AuthStore & VaultStore & VaultKeyStore & DeviceRevocationStore & DeviceListStore &
-    PrivacyConsentStore & AdminUserReadStore & AdminConsoleReadStore & AdminSecurityReadStore & AdminHealthReadStore & AdminErrorLogStore & AdminAnnouncementStore & AdminRoleStore & OAuthStore & McpConfirmationStore;
+    PrivacyConsentStore & AdminUserReadStore & AdminConsoleReadStore & AdminSecurityReadStore & AdminHealthReadStore & AdminErrorLogStore & AdminAnnouncementStore & AdminBillingStore & AdminRoleStore & OAuthStore & McpConfirmationStore & BillingStore;
   readonly jwtKeys: JwtKeySet;
   readonly notifications: AuthNotification;
   /**
@@ -168,9 +174,30 @@ export function createAuthenticatedApp(
   securedRoutes.route('/', createMcpConfirmationRoutes(dependencies.store, policyVersion, dependencies.serviceOptions?.now));
   securedRoutes.route('/', createVaultKeyRoutes(dependencies.store, policyVersion));
   securedRoutes.route('/', createDeviceRoutes(dependencies.store, dependencies.serviceOptions?.now));
+  // Billing: user routes behind JWT; the webhook route mounts on the
+  // public root below, before securedRoutes, so Dodo's signature check —
+  // not a user session — is the only credential.
+  const billingService = new BillingService({
+    store: dependencies.store,
+    config,
+    siteOrigin: dependencies.siteOrigin ?? dependencies.jwtKeys.issuer,
+    now: dependencies.serviceOptions?.now,
+  });
+  securedRoutes.route('/billing', createBillingRoutes(billingService));
+  const adminBillingService = new AdminBillingService(
+    dependencies.store,
+    billingService,
+    config.appKey,
+    dependencies.serviceOptions?.now,
+  );
+  securedRoutes.route('/admin', createAdminBillingRoutes(adminBillingService, dependencies.store, {
+    allowInsecureHttp: dependencies.allowInsecureHttp ?? false,
+  }));
   if (dependencies.protectedRoutes !== undefined) {
     securedRoutes.route('/', dependencies.protectedRoutes);
   }
+  routes.route('/billing', createBillingWebhookRoutes(billingService));
+  routes.route('/billing', createBillingPublicRoutes(billingService));
   routes.route('/', securedRoutes);
 
   const app = logger === undefined
@@ -200,6 +227,7 @@ export function createAuthenticatedApp(
     policyVersion,
     dependencies.jwtKeys,
     dependencies.serviceOptions?.now,
+    createMcpQuotaGate(dependencies.store, dependencies.serviceOptions?.now),
   ));
   return app;
 }
