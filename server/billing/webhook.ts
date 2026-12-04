@@ -178,14 +178,18 @@ async function resolvePlanCode(
   service: BillingService,
   data: Record<string, unknown>,
 ): Promise<BillingPlanCode | null> {
+  // product_id is the live truth of the current plan: Dodo does not update
+  // the checkout-time metadata on a plan change, so metadata.plan_code can
+  // be stale (e.g. still "pro" after switching to Cloud) and must not win.
+  const productId = asString(data['product_id']);
+  if (productId !== null) {
+    const price = await service.store.findBillingPlanPriceByProductId('dodo', productId);
+    if (price !== null) return price.planCode;
+  }
   const metadata = asRecord(data['metadata']);
   const metadataPlan = metadata === null ? null : asString(metadata['plan_code']);
   if (metadataPlan !== null && isPlanCode(metadataPlan)) return metadataPlan;
-  const productId = asString(data['product_id']);
-  if (productId === null) return null;
-  const price = await service.store.findBillingPlanPriceByProductId('dodo', productId);
-  if (price === null) return null;
-  return price.planCode;
+  return null;
 }
 
 async function processSubscriptionEvent(
