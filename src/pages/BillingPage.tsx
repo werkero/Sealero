@@ -12,6 +12,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../components/ui/alert-dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog'
 import { Alert, AlertDescription } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -54,6 +61,7 @@ export function BillingPage({ vaultClient }: { vaultClient: VaultClient; user: V
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false)
   const [cancelError, setCancelError] = useState(false)
   const [cancelled, setCancelled] = useState(false)
+  const [changeDialogOpen, setChangeDialogOpen] = useState(false)
   const [changeError, setChangeError] = useState(false)
   const [changed, setChanged] = useState(false)
   const [checkoutError, setCheckoutError] = useState(false)
@@ -260,11 +268,18 @@ export function BillingPage({ vaultClient }: { vaultClient: VaultClient; user: V
             </>
           ) : null}
           {cancelled ? <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400" role="status">{t('billing:plan.cancelled')}</p> : null}
-          {subscription !== null && !subscription.cancelAtPeriodEnd ? (
-            <div>
-              <Button variant="outline" type="button" onClick={() => { setCancelError(false); setCancelDialogOpen(true) }}>
-                {t('billing:plan.cancel')}
-              </Button>
+          {(canChange || (subscription !== null && !subscription.cancelAtPeriodEnd)) ? (
+            <div className="flex flex-wrap gap-2">
+              {canChange ? (
+                <Button variant="outline" type="button" onClick={() => { setChangeError(false); setChanged(false); setChangeDialogOpen(true) }}>
+                  {t('billing:plan.changeTitle')}
+                </Button>
+              ) : null}
+              {subscription !== null && !subscription.cancelAtPeriodEnd ? (
+                <Button variant="outline" type="button" onClick={() => { setCancelError(false); setCancelDialogOpen(true) }}>
+                  {t('billing:plan.cancel')}
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </CardContent>
@@ -278,20 +293,6 @@ export function BillingPage({ vaultClient }: { vaultClient: VaultClient; user: V
           <CardContent className="grid gap-3">
             {PLAN_OPTIONS.map((option) => planOption(option, 'checkout'))}
             {checkoutError ? <p className="text-sm font-medium text-destructive" role="alert">{t('billing:plan.checkoutFailed')}</p> : null}
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {canChange ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('billing:plan.changeTitle')}</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-3">
-            <p className="text-sm text-muted-foreground">{t('billing:plan.changeDesc')}</p>
-            {PLAN_OPTIONS.map((option) => planOption(option, 'change'))}
-            {changed ? <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400" role="status">{t('billing:plan.changed')}</p> : null}
-            {changeError ? <p className="text-sm font-medium text-destructive" role="alert">{t('billing:plan.changeFailed')}</p> : null}
           </CardContent>
         </Card>
       ) : null}
@@ -368,6 +369,20 @@ export function BillingPage({ vaultClient }: { vaultClient: VaultClient; user: V
           ) : null}
         </CardContent>
       </Card>
+
+      <Dialog open={changeDialogOpen} onOpenChange={setChangeDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('billing:plan.changeTitle')}</DialogTitle>
+            <DialogDescription>{t('billing:plan.changeDesc')}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            {PLAN_OPTIONS.map((option) => planOption(option, 'change'))}
+            {changed ? <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400" role="status">{t('billing:plan.changed')}</p> : null}
+            {changeError ? <p className="text-sm font-medium text-destructive" role="alert">{t('billing:plan.changeFailed')}</p> : null}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={cancelDialogOpen} onOpenChange={(open) => { if (!open) setCancelDialogOpen(false) }}>
         <AlertDialogContent>
