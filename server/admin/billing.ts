@@ -151,16 +151,21 @@ export function createAdminBillingRoutes(
     const interval = body['interval'];
     const amountCents = body['amount_cents'];
     const providerProductId = body['provider_product_id'];
+    const providerProductIdValue =
+      typeof providerProductId === 'string' && providerProductId !== '' ? providerProductId : null;
+    // amount_cents is only required when no existing product is linked:
+    // when linking, the server takes the amount from the provider product.
     if (typeof planCode !== 'string' || typeof interval !== 'string' ||
-      typeof amountCents !== 'number' ||
+      (providerProductIdValue === null && typeof amountCents !== 'number') ||
+      (providerProductIdValue !== null && amountCents !== undefined && typeof amountCents !== 'number') ||
       (providerProductId !== undefined && providerProductId !== null && typeof providerProductId !== 'string')) {
       throw new ApiError(400, 'invalid_request', 'plan_code, interval and amount_cents are required.');
     }
     const outcome = await service.createPlanPrice({
       planCode,
       interval,
-      amountCents,
-      providerProductId: typeof providerProductId === 'string' && providerProductId !== '' ? providerProductId : null,
+      ...(typeof amountCents === 'number' ? { amountCents } : {}),
+      providerProductId: providerProductIdValue,
     });
     if (outcome.kind === 'already_exists') {
       throw new ApiError(409, 'price_already_exists', 'A price already exists for this plan and interval.');

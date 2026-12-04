@@ -142,15 +142,18 @@ export class AdminBillingService {
   }
 
   /**
-   * Creates a price mapping. When no Dodo product id is given, an existing
-   * product with the same (plan_code, interval) metadata is linked instead
-   * of creating a duplicate; otherwise a new Dodo product is created and
-   * its id backfilled. The price row belongs to the active provider.
+   * Creates a price mapping. When an existing provider product id is given,
+   * its price is taken from the provider, so amountCents may be omitted
+   * (a supplied value is ignored). When no product id is given, an
+   * existing product with the same (plan_code, interval) metadata is
+   * linked instead of creating a duplicate; otherwise a new Dodo product
+   * is created and its id backfilled. The price row belongs to the active
+   * provider.
    */
   async createPlanPrice(input: {
     readonly planCode: string;
     readonly interval: string;
-    readonly amountCents: number;
+    readonly amountCents?: number;
     readonly providerProductId?: string | null;
   }): Promise<AdminBillingCreatePriceOutcome> {
     if (!isPricePlanCode(input.planCode)) {
@@ -159,16 +162,25 @@ export class AdminBillingService {
     if (!isInterval(input.interval)) {
       throw new ApiError(400, 'invalid_request', 'interval must be month or year.');
     }
-    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
-      throw new ApiError(400, 'invalid_request', 'amount_cents must be a positive integer.');
-    }
     const active = await this.billingService.getActiveProvider();
     if (active === null) throw billingUnavailable();
+    const built = await this.billingService.buildProviderAdapter();
+    if (built === null) throw billingUnavailable();
     let productId = input.providerProductId ?? null;
-    if (productId === null) {
-      const built = await this.billingService.buildProviderAdapter();
-      if (built === null) throw billingUnavailable();
-      try {
+    let amountCents: number;
+    try {
+      if (productId !== null) {
+        const products = await built.adapter.listProducts({ pageSize: 100 });
+        const linked = products.find((product) => product.productId === productId);
+        if (linked === undefined || linked.priceCents === null) {
+          throw new ApiError(400, 'invalid_request', 'provider_product_id not found.');
+        }
+        amountCents = linked.priceCents;
+      } else {
+        if (typeof input.amountCents !== 'number' || !Number.isInteger(input.amountCents) || input.amountCents <= 0) {
+          throw new ApiError(400, 'invalid_request', 'amount_cents must be a positive integer.');
+        }
+        amountCents = input.amountCents;
         const existing = await built.adapter.listProducts({ pageSize: 100 });
         const match = existing.find((product) =>
           product.metadata['plan_code'] === input.planCode &&
@@ -180,23 +192,23 @@ export class AdminBillingService {
             planCode: input.planCode,
             interval: input.interval,
             name: productName(input.planCode, input.interval),
-            amountCents: input.amountCents,
+            amountCents,
             currency: 'USD',
           });
           productId = created.productId;
         }
-      } catch (error) {
-        if (error instanceof ApiError) throw error;
-        const detail = error instanceof Error ? error.message : 'Unknown error';
-        throw new ApiError(503, 'billing_provider_error', `The billing provider failed: ${detail}`);
       }
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      const detail = error instanceof Error ? error.message : 'Unknown error';
+      throw new ApiError(503, 'billing_provider_error', `The billing provider failed: ${detail}`);
     }
     const price = await this.store.insertBillingPlanPrice({
       planCode: input.planCode,
       provider: active.provider,
       interval: input.interval,
       providerProductId: productId,
-      amountCents: input.amountCents,
+      amountCents,
       currency: 'USD',
     });
     if (price === null) return { kind: 'already_exists' };
