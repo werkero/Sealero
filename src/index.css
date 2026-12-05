@@ -140,7 +140,7 @@
   }
 
   html {
-    @apply min-h-full min-w-[320px] bg-background;
+    @apply min-h-svh min-h-dvh min-w-[320px] bg-background;
   }
 
   body {

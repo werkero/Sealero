@@ -190,7 +190,7 @@ function Sidebar({
         {openMobile && (
           <div
             data-slot="sidebar-overlay"
-            className="fixed inset-x-0 top-16 bottom-0 z-40 bg-black/50"
+            className="fixed inset-0 z-40 bg-black/50"
             onClick={() => setOpenMobile(false)}
           />
         )}
@@ -199,7 +199,7 @@ function Sidebar({
           data-slot="sidebar"
           data-mobile="true"
           className={cn(
-            "fixed top-16 bottom-0 left-0 z-50 flex w-(--sidebar-width) flex-col bg-sidebar text-sidebar-foreground transition-transform duration-200 ease-linear",
+            "fixed inset-y-0 left-0 z-50 flex w-(--sidebar-width) flex-col bg-sidebar text-sidebar-foreground transition-transform duration-200 ease-linear",
             openMobile ? "translate-x-0" : "-translate-x-full"
           )}
           style={
