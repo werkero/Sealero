@@ -158,7 +158,7 @@ export function BackendShell({ user, nav, bottom, menu, title, topbarAction, top
         </SidebarFooter>
       </Sidebar>
       <SidebarInset className="bg-background">
-        <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-background px-8 max-[760px]:px-4">
+        <header className="flex h-16 shrink-0 items-center gap-2 border-b bg-background px-8 max-[760px]:px-4">
           <SidebarTrigger className="-ml-1 md:hidden" />
           {topbarAction}
           {title ? <>
@@ -167,7 +167,7 @@ export function BackendShell({ user, nav, bottom, menu, title, topbarAction, top
           </> : null}
           {topbarEndAction ? <span className="ml-auto flex shrink-0 items-center">{topbarEndAction}</span> : null}
         </header>
-        <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain">{children}</div>
       </SidebarInset>
       <ToastLayer appearancePreference={appearancePreference} />
       <SignOutConfirmDialog open={confirmSignOutOpen} onConfirm={onLogout} onClose={() => setConfirmSignOutOpen(false)} />
