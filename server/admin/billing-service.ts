@@ -44,6 +44,16 @@ export type AdminBillingUpdateProviderOutcome =
   | { readonly kind: 'ok'; readonly provider: AdminBillingProvider }
   | { readonly kind: 'not_found' };
 
+export type AdminBillingCreateProviderOutcome =
+  | { readonly kind: 'ok'; readonly provider: AdminBillingProvider }
+  | { readonly kind: 'already_exists' };
+
+export type AdminBillingDeleteProviderOutcome =
+  | { readonly kind: 'ok' }
+  | { readonly kind: 'not_found' }
+  | { readonly kind: 'active' }
+  | { readonly kind: 'in_use' };
+
 export type AdminBillingRevokeGiftCodeOutcome =
   | { readonly kind: 'ok'; readonly giftCode: AdminBillingGiftCode }
   | { readonly kind: 'not_found' }
@@ -316,6 +326,83 @@ export class AdminBillingService {
     const updated = await this.store.updateBillingProvider(provider, mode, patch);
     if (updated === null) return { kind: 'not_found' };
     return { kind: 'ok', provider: updated };
+  }
+
+  /**
+   * Creates a provider row. Only Dodo is wired up, so provider must be
+   * 'dodo' and mode test|live; anything else is a 400. Blank secrets mean
+   * "not configured" (the row is still created). is_active true switches
+   * the active row over, same invariant as the update path.
+   */
+  async createProvider(input: {
+    readonly provider: string;
+    readonly mode: string;
+    readonly apiKey?: string;
+    readonly webhookSecret?: string;
+    readonly webhookSecretPrev?: string;
+    readonly isActive?: boolean;
+  }): Promise<AdminBillingCreateProviderOutcome> {
+    if (input.provider !== 'dodo') {
+      throw new ApiError(400, 'invalid_request', 'Only the Dodo provider is supported.');
+    }
+    if (input.mode !== 'test' && input.mode !== 'live') {
+      throw new ApiError(400, 'invalid_request', 'mode must be test or live.');
+    }
+    const existing = await this.store.getBillingProvider(input.provider, input.mode);
+    if (existing !== null) return { kind: 'already_exists' };
+    const needsEncryption =
+      (input.apiKey !== undefined && input.apiKey !== '') ||
+      (input.webhookSecret !== undefined && input.webhookSecret !== '') ||
+      (input.webhookSecretPrev !== undefined && input.webhookSecretPrev !== '');
+    if (needsEncryption && this.appKey === undefined) throw billingUnavailable();
+    const create: {
+      apiKeyEnc?: string;
+      webhookSecretEnc?: string;
+      webhookSecretPrevEnc?: string;
+      isActive?: boolean;
+    } = {};
+    // The key is checked here (not in the constructor) so a missing
+    // APP_KEY only fails the calls that actually encrypt, never startup
+    // or unrelated admin reads.
+    if (this.appKey !== undefined) {
+      if (input.apiKey !== undefined && input.apiKey !== '') {
+        create.apiKeyEnc = encryptSecret(input.apiKey, this.appKey);
+      }
+      if (input.webhookSecret !== undefined && input.webhookSecret !== '') {
+        create.webhookSecretEnc = encryptSecret(input.webhookSecret, this.appKey);
+      }
+      if (input.webhookSecretPrev !== undefined && input.webhookSecretPrev !== '') {
+        create.webhookSecretPrevEnc = encryptSecret(input.webhookSecretPrev, this.appKey);
+      }
+    }
+    if (input.isActive !== undefined) create.isActive = input.isActive;
+    const created = await this.store.createBillingProvider({
+      provider: input.provider,
+      mode: input.mode,
+      displayName: `Dodo (${input.mode === 'test' ? 'Test' : 'Live'})`,
+      ...create,
+    });
+    if (created === null) return { kind: 'already_exists' };
+    return { kind: 'ok', provider: created };
+  }
+
+  /**
+   * Deletes a provider row. The active row cannot be deleted, and neither
+   * can a provider with an active or past-due subscription — the check is
+   * by provider name, because subscriptions only record the provider,
+   * not the mode.
+   */
+  async deleteProvider(
+    provider: string,
+    mode: string,
+  ): Promise<AdminBillingDeleteProviderOutcome> {
+    const existing = await this.store.getBillingProvider(provider, mode);
+    if (existing === null) return { kind: 'not_found' };
+    if (existing.is_active) return { kind: 'active' };
+    if (await this.store.hasActiveBillingSubscriptions(provider)) return { kind: 'in_use' };
+    const deleted = await this.store.deleteBillingProvider(provider, mode);
+    if (!deleted) return { kind: 'not_found' };
+    return { kind: 'ok' };
   }
 
   /**

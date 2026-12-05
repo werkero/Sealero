@@ -4,7 +4,7 @@
   "accountTitle": "帳戶",
   "appearanceTitle": "外觀",
   "autoLockTitle": "自動鎖定",
-  "backupTitle": "備份與匯入",
+  "backupTitle": "備份",
   "devicesTitle": "裝置",
   "devices": {
     "currentDevice": "本裝置",
@@ -70,7 +70,7 @@
   "deleteAccountResendIn": "{{seconds}} 秒後可重新傳送",
   "deleteAccountConfirm": "確認刪除帳號",
   "deleteAccountDeleting": "正在刪除…",
-  "notificationsTitle": "通知設定",
+  "notificationsTitle": "通知",
   "notificationsLoadFailed": "載入通知設定失敗",
   "notificationsSaveFailed": "儲存通知設定失敗",
   "notifyAnnouncements": "接收公告通知",

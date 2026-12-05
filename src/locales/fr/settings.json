@@ -4,7 +4,7 @@
   "accountTitle": "Compte",
   "appearanceTitle": "Apparence",
   "autoLockTitle": "Verrouillage automatique",
-  "backupTitle": "Sauvegarde et import",
+  "backupTitle": "Sauvegarde",
   "devicesTitle": "Appareils",
   "devices": {
     "currentDevice": "Cet appareil",
@@ -70,7 +70,7 @@
   "deleteAccountResendIn": "Renvoyer dans {{seconds}} s",
   "deleteAccountConfirm": "Confirmer la suppression",
   "deleteAccountDeleting": "Suppression…",
-  "notificationsTitle": "Paramètres de notification",
+  "notificationsTitle": "Notifications",
   "notificationsLoadFailed": "Échec du chargement des paramètres de notification",
   "notificationsSaveFailed": "Échec de l’enregistrement des paramètres de notification",
   "notifyAnnouncements": "Recevoir les notifications d’annonce",

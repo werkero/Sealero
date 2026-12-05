@@ -4,7 +4,7 @@
   "accountTitle": "账户",
   "appearanceTitle": "外观",
   "autoLockTitle": "自动锁定",
-  "backupTitle": "备份与导入",
+  "backupTitle": "备份",
   "devicesTitle": "设备",
   "devices": {
     "currentDevice": "本设备",
@@ -70,7 +70,7 @@
   "deleteAccountResendIn": "{{seconds}} 秒后可重新发送",
   "deleteAccountConfirm": "确认删除账号",
   "deleteAccountDeleting": "正在删除…",
-  "notificationsTitle": "通知设置",
+  "notificationsTitle": "通知",
   "notificationsLoadFailed": "加载通知设置失败",
   "notificationsSaveFailed": "保存通知设置失败",
   "notifyAnnouncements": "接收公告通知",

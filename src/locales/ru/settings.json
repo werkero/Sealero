@@ -4,7 +4,7 @@
   "accountTitle": "Аккаунт",
   "appearanceTitle": "Внешний вид",
   "autoLockTitle": "Автоблокировка",
-  "backupTitle": "Резервная копия и импорт",
+  "backupTitle": "Резервная копия",
   "devicesTitle": "Устройства",
   "devices": {
     "currentDevice": "Это устройство",
@@ -70,7 +70,7 @@
   "deleteAccountResendIn": "Повторная отправка через {{seconds}} с",
   "deleteAccountConfirm": "Подтвердить удаление",
   "deleteAccountDeleting": "Удаление…",
-  "notificationsTitle": "Настройки уведомлений",
+  "notificationsTitle": "Уведомления",
   "notificationsLoadFailed": "Не удалось загрузить настройки уведомлений",
   "notificationsSaveFailed": "Не удалось сохранить настройки уведомлений",
   "notifyAnnouncements": "Получать уведомления об объявлениях",

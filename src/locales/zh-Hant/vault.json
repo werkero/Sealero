@@ -229,7 +229,11 @@
     "usageTitle": "用量",
     "usageBody": "Free 方案每月 100 次 MCP 呼叫，Pro 與 Cloud 不限量；呼叫次數按自然月統計。",
     "copy": "複製",
-    "copied": "已複製"
+    "copied": "已複製",
+    "manualTitle": "手動設定",
+    "manualDesc": "AI 自己裝不上時，再按下面手動配。",
+    "exampleTitle": "然後這樣問你的 AI：",
+    "examplePrompt": "幫我找一下 github.com 的登入密碼"
   },
   "lockVault": "鎖定保險庫",
   "notifications": {

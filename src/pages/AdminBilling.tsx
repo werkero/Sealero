@@ -1,18 +1,37 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Trash2 } from 'lucide-react'
 import {
   AdminApiError,
   type AdminBillingGiftCodeListQuery,
   type AdminBillingPaymentListQuery,
+  type AdminBillingProviderCreateInput,
   type AdminBillingSubscriptionListQuery,
   type AdminClient,
 } from '../client/admin'
 import { Alert, AlertDescription } from '../components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../components/ui/alert-dialog'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 import { Checkbox } from '../components/ui/checkbox'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
@@ -33,6 +52,8 @@ import {
   useBillingSubscriptions,
   useCreateBillingGiftCodes,
   useCreateBillingPlanPrice,
+  useCreateBillingProvider,
+  useDeleteBillingProvider,
   useRevokeBillingGiftCode,
   useUpdateBillingPlanPrice,
   useUpdateBillingProvider,
@@ -554,18 +575,63 @@ function PricesTab({ adminClient, canManage }: { adminClient: AdminClient; canMa
   )
 }
 
-function ProviderRow({ adminClient, provider, canManage }: { adminClient: AdminClient; provider: AdminBillingProvider; canManage: boolean }) {
+function ProvidersTab({ adminClient, canManage, createProviderRequestKey }: { adminClient: AdminClient; canManage: boolean; createProviderRequestKey?: number }) {
   const { t } = useTranslation(['billing', 'common'])
+  const { data, isLoading, error } = useBillingProviders(adminClient)
   const updateMutation = useUpdateBillingProvider(adminClient)
-  const [apiKey, setApiKey] = useState('')
-  const [webhookSecret, setWebhookSecret] = useState('')
-  const [webhookSecretPrev, setWebhookSecretPrev] = useState('')
+  const createMutation = useCreateBillingProvider(adminClient)
+  const deleteMutation = useDeleteBillingProvider(adminClient)
   const [message, setMessage] = useState('')
-  const [pending, setPending] = useState<'activate' | 'keys' | null>(null)
+  const [pending, setPending] = useState<'create' | 'keys' | 'delete' | null>(null)
+  const [activatingKey, setActivatingKey] = useState<string | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [createMode, setCreateMode] = useState<'test' | 'live'>('test')
+  const [createApiKey, setCreateApiKey] = useState('')
+  const [createWebhookSecret, setCreateWebhookSecret] = useState('')
+  const [createWebhookSecretPrev, setCreateWebhookSecretPrev] = useState('')
+  const [createSetActive, setCreateSetActive] = useState(false)
+  const [createError, setCreateError] = useState('')
+  const [keysProvider, setKeysProvider] = useState<AdminBillingProvider | null>(null)
+  const [keysApiKey, setKeysApiKey] = useState('')
+  const [keysWebhookSecret, setKeysWebhookSecret] = useState('')
+  const [keysWebhookSecretPrev, setKeysWebhookSecretPrev] = useState('')
+  const [keysError, setKeysError] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<AdminBillingProvider | null>(null)
+  const [deleteError, setDeleteError] = useState('')
 
-  const activate = useCallback(async () => {
-    if (pending !== null) return
-    setPending('activate')
+  const loadError = error === null ? '' : errorText(error, t('admin.providers.loadFailed'))
+  const providers = useMemo(
+    () => [...(data?.providers ?? [])].sort((a, b) => (a.mode === b.mode ? 0 : a.mode === 'test' ? -1 : 1)),
+    [data],
+  )
+  const missingModes = useMemo(
+    () => (['test', 'live'] as const).filter((mode) => !providers.some((provider) => provider.mode === mode)),
+    [providers],
+  )
+  const busy = pending !== null || activatingKey !== null
+
+  const openCreate = () => {
+    setCreateMode(missingModes[0] ?? 'test')
+    setCreateApiKey('')
+    setCreateWebhookSecret('')
+    setCreateWebhookSecretPrev('')
+    setCreateSetActive(false)
+    setCreateError('')
+    setCreateOpen(true)
+  }
+
+  useEffect(() => {
+    if (createProviderRequestKey !== undefined && createProviderRequestKey > 0) openCreate()
+    // openCreate is intentionally not a dependency: it only reads the
+    // create-dialog setters and missingModes, and re-running on its identity
+    // change would reopen the dialog after every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [createProviderRequestKey])
+
+  const activate = async (provider: AdminBillingProvider) => {
+    if (busy) return
+    const key = `${provider.provider}-${provider.mode}`
+    setActivatingKey(key)
     setMessage('')
     try {
       await updateMutation.mutateAsync({ provider: provider.provider, mode: provider.mode, input: { is_active: true } })
@@ -573,107 +639,248 @@ function ProviderRow({ adminClient, provider, canManage }: { adminClient: AdminC
     } catch (error) {
       setMessage(errorText(error, t('admin.providers.activateFailed')))
     } finally {
-      setPending(null)
+      setActivatingKey(null)
     }
-  }, [pending, provider.mode, provider.provider, t, updateMutation])
+  }
 
-  const saveKeys = useCallback(async () => {
+  const create = async () => {
     if (pending !== null) return
-    const input: { api_key?: string; webhook_secret?: string; webhook_secret_prev?: string } = {}
-    if (apiKey.trim() !== '') input.api_key = apiKey.trim()
-    if (webhookSecret.trim() !== '') input.webhook_secret = webhookSecret.trim()
-    if (webhookSecretPrev.trim() !== '') input.webhook_secret_prev = webhookSecretPrev.trim()
-    if (Object.keys(input).length === 0) return
-    setPending('keys')
-    setMessage('')
+    setPending('create')
+    setCreateError('')
     try {
-      await updateMutation.mutateAsync({ provider: provider.provider, mode: provider.mode, input })
-      setMessage(t('admin.providers.keysSaved'))
-      setApiKey('')
-      setWebhookSecret('')
-      setWebhookSecretPrev('')
+      const input: AdminBillingProviderCreateInput = { provider: 'dodo', mode: createMode }
+      if (createApiKey.trim() !== '') input.api_key = createApiKey.trim()
+      if (createWebhookSecret.trim() !== '') input.webhook_secret = createWebhookSecret.trim()
+      if (createWebhookSecretPrev.trim() !== '') input.webhook_secret_prev = createWebhookSecretPrev.trim()
+      if (createSetActive) input.is_active = true
+      await createMutation.mutateAsync(input)
+      setCreateOpen(false)
+      setMessage(t('admin.providers.added'))
     } catch (error) {
-      setMessage(errorText(error, t('admin.providers.saveFailed')))
+      setCreateError(errorText(error, t('admin.providers.addFailed')))
     } finally {
       setPending(null)
     }
-  }, [apiKey, pending, provider.mode, provider.provider, t, updateMutation, webhookSecret, webhookSecretPrev])
+  }
 
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-wrap items-center gap-2">
-          <CardTitle>{provider.display_name}</CardTitle>
-          <Badge variant="outline">{provider.mode === 'test' ? t('admin.providers.modeTest') : t('admin.providers.modeLive')}</Badge>
-          <Badge variant={provider.is_active ? 'secondary' : 'outline'}>
-            {provider.is_active ? t('admin.providers.active') : t('admin.providers.inactive')}
-          </Badge>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid gap-1.5 text-xs leading-relaxed">
-          <p className="text-muted-foreground">
-            {t('admin.providers.apiKeyLabel')}: {provider.api_key_configured ? t('admin.providers.apiKeyConfigured') : t('admin.providers.apiKeyNotConfigured')}
-          </p>
-          <p className="text-muted-foreground">
-            {t('admin.providers.webhookSecretLabel')}: {provider.webhook_secret_configured ? t('admin.providers.webhookSecretConfigured') : t('admin.providers.webhookSecretNotConfigured')}
-          </p>
-          <p className="text-muted-foreground">
-            {t('admin.providers.webhookSecretPrevLabel')}: {provider.webhook_secret_prev_configured ? t('admin.providers.webhookSecretPrevConfigured') : t('admin.providers.webhookSecretPrevNotConfigured')}
-          </p>
-        </div>
-        {!provider.is_active && canManage ? (
-          <Button type="button" disabled={pending !== null} onClick={() => void activate()} variant="outline">
-            {pending === 'activate' ? t('plan.loading') : t('admin.providers.activate')}
-          </Button>
-        ) : null}
-        {canManage ? (
-          <div className="grid gap-3 rounded-lg border bg-muted p-3">
-            <strong className="text-xs text-foreground">{t('admin.providers.keys')}</strong>
-            <div className="grid gap-1.5">
-              <Label>{t('admin.providers.apiKeyLabel')}</Label>
-              <Input type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label>{t('admin.providers.webhookSecretLabel')}</Label>
-              <Input type="password" autoComplete="off" value={webhookSecret} onChange={(event) => setWebhookSecret(event.target.value)} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label>{t('admin.providers.webhookSecretPrevLabel')}</Label>
-              <Input type="password" autoComplete="off" value={webhookSecretPrev} onChange={(event) => setWebhookSecretPrev(event.target.value)} />
-            </div>
-            <p className="text-xs leading-relaxed text-muted-foreground">{t('admin.providers.keysNote')}</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" disabled={pending !== null} onClick={() => void saveKeys()} variant="outline">
-                {pending === 'keys' ? t('plan.loading') : t('admin.providers.saveKeys')}
-              </Button>
-            </div>
-          </div>
-        ) : null}
-        {message ? <p className="text-xs leading-relaxed text-muted-foreground" role="status">{message}</p> : null}
-      </CardContent>
-    </Card>
-  )
-}
+  const openKeys = (provider: AdminBillingProvider) => {
+    setKeysProvider(provider)
+    setKeysApiKey('')
+    setKeysWebhookSecret('')
+    setKeysWebhookSecretPrev('')
+    setKeysError('')
+  }
 
-function ProvidersTab({ adminClient, canManage }: { adminClient: AdminClient; canManage: boolean }) {
-  const { t } = useTranslation(['billing', 'common'])
-  const { data, isLoading, error } = useBillingProviders(adminClient)
-  const loadError = error === null ? '' : errorText(error, t('admin.providers.loadFailed'))
-  const providers = useMemo(
-    () => [...(data?.providers ?? [])].sort((a, b) => (a.mode === b.mode ? 0 : a.mode === 'test' ? -1 : 1)),
-    [data],
-  )
+  const saveKeys = async () => {
+    if (pending !== null || keysProvider === null) return
+    const input: { api_key?: string; webhook_secret?: string; webhook_secret_prev?: string } = {}
+    if (keysApiKey.trim() !== '') input.api_key = keysApiKey.trim()
+    if (keysWebhookSecret.trim() !== '') input.webhook_secret = keysWebhookSecret.trim()
+    if (keysWebhookSecretPrev.trim() !== '') input.webhook_secret_prev = keysWebhookSecretPrev.trim()
+    if (Object.keys(input).length === 0) return
+    setPending('keys')
+    setKeysError('')
+    try {
+      await updateMutation.mutateAsync({ provider: keysProvider.provider, mode: keysProvider.mode, input })
+      setKeysProvider(null)
+      setMessage(t('admin.providers.keysSaved'))
+    } catch (error) {
+      setKeysError(errorText(error, t('admin.providers.saveFailed')))
+    } finally {
+      setPending(null)
+    }
+  }
+
+  const confirmDelete = async () => {
+    if (pending !== null || deleteTarget === null) return
+    setPending('delete')
+    setDeleteError('')
+    try {
+      await deleteMutation.mutateAsync({ provider: deleteTarget.provider, mode: deleteTarget.mode })
+      setDeleteTarget(null)
+      setMessage(t('admin.providers.deleted'))
+    } catch (error) {
+      const code = error instanceof AdminApiError ? error.code : null
+      const key = code === 'provider_active' ? 'admin.providers.deleteActiveBlocked'
+        : code === 'provider_in_use' ? 'admin.providers.deleteInUseBlocked'
+          : 'admin.providers.deleteFailed'
+      setDeleteError(errorText(error, t(key)))
+    } finally {
+      setPending(null)
+    }
+  }
 
   return (
     <>
       {loadError ? <Alert variant="destructive"><AlertDescription>{loadError}</AlertDescription></Alert> : null}
-      {isLoading && data === undefined ? <div className="mt-4"><PanelSkeleton lines={3} /></div> : null}
-      <div className="mt-4 grid gap-4">
-        {providers.map((provider) => (
-          <ProviderRow key={`${provider.provider}-${provider.mode}`} adminClient={adminClient} provider={provider} canManage={canManage} />
-        ))}
-      </div>
+
+      {message ? <p className="mt-3 text-xs leading-relaxed text-muted-foreground" role="status">{message}</p> : null}
+
+      <Card className="mt-4">
+        <CardHeader>
+          <CardTitle>{t('admin.providers.title')}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="overflow-x-auto">
+            <Table className="min-w-[720px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col" className="text-center">{t('admin.providers.provider')}</TableHead>
+                  <TableHead scope="col" className="text-center">{t('admin.providers.mode')}</TableHead>
+                  <TableHead scope="col" className="text-center">{t('admin.providers.status')}</TableHead>
+                  <TableHead scope="col" className="text-center">{t('admin.providers.apiKeyLabel')}</TableHead>
+                  <TableHead scope="col" className="text-center">{t('admin.providers.webhookSecretLabel')}</TableHead>
+                  <TableHead scope="col" className="text-center">{t('admin.providers.webhookSecretPrevLabel')}</TableHead>
+                  <TableHead scope="col" className="text-center">{t('admin.providers.actions')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {isLoading && data === undefined ? (
+                  <TableSkeletonRows columns={7} />
+                ) : providers.length > 0 ? providers.map((provider) => (
+                  <TableRow key={`${provider.provider}-${provider.mode}`}>
+                    <TableCell className="whitespace-nowrap px-2 py-3 text-center text-sm font-medium">{provider.display_name}</TableCell>
+                    <TableCell className="px-2 py-3 text-center">
+                      <Badge variant="outline">{provider.mode === 'test' ? t('admin.providers.modeTest') : t('admin.providers.modeLive')}</Badge>
+                    </TableCell>
+                    <TableCell className="px-2 py-3 text-center">
+                      <Badge variant={provider.is_active ? 'secondary' : 'outline'}>
+                        {provider.is_active ? t('admin.providers.active') : t('admin.providers.inactive')}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap px-2 py-3 text-center text-xs text-muted-foreground">
+                      {provider.api_key_configured ? t('admin.providers.apiKeyConfigured') : t('admin.providers.apiKeyNotConfigured')}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap px-2 py-3 text-center text-xs text-muted-foreground">
+                      {provider.webhook_secret_configured ? t('admin.providers.webhookSecretConfigured') : t('admin.providers.webhookSecretNotConfigured')}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap px-2 py-3 text-center text-xs text-muted-foreground">
+                      {provider.webhook_secret_prev_configured ? t('admin.providers.webhookSecretPrevConfigured') : t('admin.providers.webhookSecretPrevNotConfigured')}
+                    </TableCell>
+                    <TableCell className="px-2 py-3 text-center">
+                      {canManage ? (
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          {!provider.is_active ? (
+                            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void activate(provider)}>
+                              {activatingKey === `${provider.provider}-${provider.mode}` ? t('plan.loading') : t('admin.providers.activate')}
+                            </Button>
+                          ) : null}
+                          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => openKeys(provider)}>
+                            {t('admin.providers.keys')}
+                          </Button>
+                          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => { setDeleteError(''); setDeleteTarget(provider) }} className="text-destructive hover:text-destructive" aria-label={t('admin.providers.delete')}>
+                            <Trash2 size={16} aria-hidden="true" />
+                          </Button>
+                        </div>
+                      ) : '—'}
+                    </TableCell>
+                  </TableRow>
+                )) : (
+                  <TableRow><TableCell colSpan={7} className="h-[92px] text-center text-xs text-muted-foreground">{t('admin.providers.empty')}</TableCell></TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('admin.providers.add')}</DialogTitle>
+            <DialogDescription>{t('admin.providers.addDesc')}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div className="grid gap-1.5">
+              <Label>{t('admin.providers.provider')}</Label>
+              <Input value="Dodo" disabled />
+            </div>
+            <div className="grid gap-1.5">
+              <Label>{t('admin.providers.mode')}</Label>
+              <Select value={createMode} onValueChange={(value) => setCreateMode(value as 'test' | 'live')}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {missingModes.map((mode) => (
+                    <SelectItem key={mode} value={mode}>{mode === 'test' ? t('admin.providers.modeTest') : t('admin.providers.modeLive')}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1.5">
+              <Label>{t('admin.providers.apiKeyLabel')}</Label>
+              <Input type="password" autoComplete="off" value={createApiKey} onChange={(event) => setCreateApiKey(event.target.value)} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label>{t('admin.providers.webhookSecretLabel')}</Label>
+              <Input type="password" autoComplete="off" value={createWebhookSecret} onChange={(event) => setCreateWebhookSecret(event.target.value)} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label>{t('admin.providers.webhookSecretPrevLabel')}</Label>
+              <Input type="password" autoComplete="off" value={createWebhookSecretPrev} onChange={(event) => setCreateWebhookSecretPrev(event.target.value)} />
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">{t('admin.providers.keysNote')}</p>
+            <div className="flex items-center gap-2">
+              <Checkbox id="create-set-active" checked={createSetActive} onCheckedChange={(checked) => setCreateSetActive(checked === true)} />
+              <Label htmlFor="create-set-active">{t('admin.providers.addSetActive')}</Label>
+            </div>
+            {createError ? <p className="text-sm font-medium text-destructive" role="alert">{createError}</p> : null}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>{t('common:cancel')}</Button>
+            <Button type="button" disabled={pending !== null} onClick={() => void create()}>
+              {pending === 'create' ? t('plan.loading') : t('admin.providers.add')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={keysProvider !== null} onOpenChange={(open) => { if (!open) setKeysProvider(null) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{keysProvider === null ? t('admin.providers.keys') : keysProvider.display_name}</DialogTitle>
+            <DialogDescription>{t('admin.providers.keysNote')}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div className="grid gap-1.5">
+              <Label>{t('admin.providers.apiKeyLabel')}</Label>
+              <Input type="password" autoComplete="off" value={keysApiKey} onChange={(event) => setKeysApiKey(event.target.value)} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label>{t('admin.providers.webhookSecretLabel')}</Label>
+              <Input type="password" autoComplete="off" value={keysWebhookSecret} onChange={(event) => setKeysWebhookSecret(event.target.value)} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label>{t('admin.providers.webhookSecretPrevLabel')}</Label>
+              <Input type="password" autoComplete="off" value={keysWebhookSecretPrev} onChange={(event) => setKeysWebhookSecretPrev(event.target.value)} />
+            </div>
+            {keysError ? <p className="text-sm font-medium text-destructive" role="alert">{keysError}</p> : null}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setKeysProvider(null)}>{t('common:cancel')}</Button>
+            <Button type="button" disabled={pending !== null} onClick={() => void saveKeys()}>
+              {pending === 'keys' ? t('plan.loading') : t('admin.providers.saveKeys')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('admin.providers.deleteTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteTarget === null ? '' : t('admin.providers.deleteConfirm', { name: deleteTarget.display_name })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {deleteError ? <p className="text-sm font-medium text-destructive" role="alert">{deleteError}</p> : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending !== null}>{t('common:cancel')}</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={pending !== null} onClick={(event) => { event.preventDefault(); void confirmDelete() }}>
+              {t('admin.providers.delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }
@@ -867,7 +1074,7 @@ function GiftCodesTab({ adminClient, canManage }: { adminClient: AdminClient; ca
 
 export type BillingView = 'subscriptions' | 'payments' | 'prices' | 'providers' | 'giftCodes'
 
-export function AdminBilling({ adminClient, can, view }: { adminClient: AdminClient; can: (key: string) => boolean; view: BillingView }) {
+export function AdminBilling({ adminClient, can, view, createProviderRequestKey }: { adminClient: AdminClient; can: (key: string) => boolean; view: BillingView; createProviderRequestKey?: number }) {
   const canManage = can('billing:manage')
 
   return (
@@ -875,7 +1082,7 @@ export function AdminBilling({ adminClient, can, view }: { adminClient: AdminCli
       {view === 'subscriptions' ? <SubscriptionsTab adminClient={adminClient} />
         : view === 'payments' ? <PaymentsTab adminClient={adminClient} />
         : view === 'prices' ? <PricesTab adminClient={adminClient} canManage={canManage} />
-        : view === 'providers' ? <ProvidersTab adminClient={adminClient} canManage={canManage} />
+        : view === 'providers' ? <ProvidersTab adminClient={adminClient} canManage={canManage} createProviderRequestKey={createProviderRequestKey} />
         : <GiftCodesTab adminClient={adminClient} canManage={canManage} />}
     </>
   )

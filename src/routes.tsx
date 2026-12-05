@@ -24,8 +24,10 @@ import { VaultSetup } from './pages/VaultSetup'
 import { VaultList } from './pages/VaultList'
 import { NotificationsPage } from './pages/NotificationsPage'
 import { BillingPage } from './pages/BillingPage'
+import { OrdersPage } from './pages/OrdersPage'
+import { GiftRedeemPage } from './pages/GiftRedeemPage'
 
-export type RouteScreen = 'vault' | 'unlock' | 'setup' | 'generator' | 'settings' | 'health' | 'confirmations' | 'mcp' | 'devices' | 'backup' | 'notifications' | 'billing'
+export type RouteScreen = 'vault' | 'unlock' | 'setup' | 'generator' | 'settings' | 'health' | 'confirmations' | 'mcp' | 'devices' | 'backup' | 'notifications' | 'billing' | 'orders' | 'redeem'
 
 export interface RouteMatch {
   userId: string
@@ -69,6 +71,12 @@ function matchProtectedPath(pathname: string): RouteMatch | null {
 
   const billing = matchPath('/users/:userId/billing', pathname)
   if (billing?.params.userId) return { userId: billing.params.userId, itemId: null, screen: 'billing' }
+
+  const orders = matchPath('/users/:userId/orders', pathname)
+  if (orders?.params.userId) return { userId: orders.params.userId, itemId: null, screen: 'orders' }
+
+  const redeem = matchPath('/users/:userId/redeem', pathname)
+  if (redeem?.params.userId) return { userId: redeem.params.userId, itemId: null, screen: 'redeem' }
 
   const vault = matchPath('/users/:userId', pathname)
   if (vault?.params.userId) return { userId: vault.params.userId, itemId: null, screen: 'vault' }
@@ -171,7 +179,7 @@ function AdminRoute(props: AppRoutesProps) {
   return <Console user={user} appearancePreference={appearancePreference} onNavigate={onNavigate} getAccessToken={getAccessToken} refreshAccessToken={refreshAccessToken} currentUserId={user.id} onAppearanceChange={onAppearanceChange} onLogout={onLogout} />
 }
 
-function VaultRoute(props: AppRoutesProps & { screen: 'vault' | 'generator' | 'settings' | 'health' | 'confirmations' | 'mcp' | 'devices' | 'backup' | 'notifications' | 'billing' }) {
+function VaultRoute(props: AppRoutesProps & { screen: 'vault' | 'generator' | 'settings' | 'health' | 'confirmations' | 'mcp' | 'devices' | 'backup' | 'notifications' | 'billing' | 'orders' | 'redeem' }) {
   const { userId, itemId } = useParams()
   const { t } = useTranslation(['common', 'vault', 'settings', 'backup', 'billing'])
   const { user, vaultClient, isUnlocked, isAdmin, items, selectedItem, loadingItemId, detailLoadErrorId, screen, onNavigate, onLogin, onLock, onLogout, onOpenItem, onCreateItem, onUpdateItem, onImportCreateItem, onImportUpdateItem, onDeleteItem, onCopy, loadHealthItem, appearancePreference, onAppearanceChange, onExportBackup, onExportBackupFull, onVerifyMasterPassword, onRequestDeleteCode, onDeleteAccount, getAccessToken, refreshAccessToken, autoLockMinutes, onAutoLockMinutesChange, onUpdateUserProfile, onChangeLoginPassword } = props
@@ -223,8 +231,22 @@ function VaultRoute(props: AppRoutesProps & { screen: 'vault' | 'generator' | 's
   }
   if (screen === 'billing') {
     return (
-      <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" vaultClient={vaultClient} activeNav="none" isAdmin={isAdmin} settingsNav settingsActiveItem="billing" title={t('billing:title')} onFilterChange={() => onNavigate(`/users/${user.id}`)} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
+      <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" vaultClient={vaultClient} activeNav="billing" isAdmin={isAdmin} title={t('billing:title')} onFilterChange={() => onNavigate(`/users/${user.id}`)} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
         <BillingPage vaultClient={vaultClient} user={user} onNavigate={onNavigate} />
+      </VaultLayout>
+    )
+  }
+  if (screen === 'orders') {
+    return (
+      <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" vaultClient={vaultClient} activeNav="none" isAdmin={isAdmin} settingsNav settingsActiveItem="orders" title={t('billing:payments.title')} onFilterChange={() => onNavigate(`/users/${user.id}`)} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
+        <OrdersPage vaultClient={vaultClient} />
+      </VaultLayout>
+    )
+  }
+  if (screen === 'redeem') {
+    return (
+      <VaultLayout autoLockMinutes={autoLockMinutes} user={user} items={items} filter="all" vaultClient={vaultClient} activeNav="none" isAdmin={isAdmin} settingsNav settingsActiveItem="redeem" title={t('billing:gift.title')} onFilterChange={() => onNavigate(`/users/${user.id}`)} onNavigate={onNavigate} onLock={onLock} onLogout={onLogout} appearancePreference={appearancePreference} onAppearanceChange={onAppearanceChange}>
+        <GiftRedeemPage vaultClient={vaultClient} />
       </VaultLayout>
     )
   }
@@ -277,6 +299,8 @@ export function AppRoutes(props: AppRoutesProps) {
       <Route path="/users/:userId/backup" element={<VaultRoute {...props} screen="backup" />} />
       <Route path="/users/:userId/notifications" element={<VaultRoute {...props} screen="notifications" />} />
       <Route path="/users/:userId/billing" element={<VaultRoute {...props} screen="billing" />} />
+      <Route path="/users/:userId/orders" element={<VaultRoute {...props} screen="orders" />} />
+      <Route path="/users/:userId/redeem" element={<VaultRoute {...props} screen="redeem" />} />
       <Route path="/users/:userId/health" element={<VaultRoute {...props} screen="health" />} />
       <Route path="/users/:userId/confirmations" element={<VaultRoute {...props} screen="confirmations" />} />
       <Route path="/users/:userId/mcp" element={<VaultRoute {...props} screen="mcp" />} />

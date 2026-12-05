@@ -4,7 +4,7 @@
   "accountTitle": "Konto",
   "appearanceTitle": "Darstellung",
   "autoLockTitle": "Automatische Sperre",
-  "backupTitle": "Backup & Import",
+  "backupTitle": "Sicherung",
   "devicesTitle": "Geräte",
   "devices": {
     "currentDevice": "Dieses Gerät",
@@ -70,7 +70,7 @@
   "deleteAccountResendIn": "Erneut senden in {{seconds}} s",
   "deleteAccountConfirm": "Konto endgültig löschen",
   "deleteAccountDeleting": "Wird gelöscht…",
-  "notificationsTitle": "Benachrichtigungseinstellungen",
+  "notificationsTitle": "Benachrichtigungen",
   "notificationsLoadFailed": "Benachrichtigungseinstellungen konnten nicht geladen werden",
   "notificationsSaveFailed": "Benachrichtigungseinstellungen konnten nicht gespeichert werden",
   "notifyAnnouncements": "Ankündigungsbenachrichtigungen erhalten",

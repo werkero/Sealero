@@ -229,7 +229,11 @@
     "usageTitle": "Nutzung",
     "usageBody": "Der Free-Tarif umfasst 100 MCP-Aufrufe pro Monat; Pro und Cloud sind unbegrenzt. Aufrufe werden pro Kalendermonat gezählt.",
     "copy": "Kopieren",
-    "copied": "Kopiert"
+    "copied": "Kopiert",
+    "manualTitle": "Manuelle Einrichtung",
+    "manualDesc": "Falls die KI es nicht selbst einrichten kann, folge den manuellen Schritten unten.",
+    "exampleTitle": "Frag deine KI dann zum Beispiel:",
+    "examplePrompt": "Finde mein Login-Passwort für github.com"
   },
   "lockVault": "Tresor sperren",
   "notifications": {

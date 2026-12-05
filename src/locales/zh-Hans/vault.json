@@ -229,7 +229,11 @@
     "usageTitle": "用量",
     "usageBody": "Free 档每月 100 次 MCP 调用，Pro 与 Cloud 不限量；调用次数按自然月统计。",
     "copy": "复制",
-    "copied": "已复制"
+    "copied": "已复制",
+    "manualTitle": "手动配置",
+    "manualDesc": "AI 自己装不上时，再按下面手动配。",
+    "exampleTitle": "然后这样问你的 AI：",
+    "examplePrompt": "帮我找一下 github.com 的登录密码"
   },
   "lockVault": "锁定保险库",
   "notifications": {

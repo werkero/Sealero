@@ -31,6 +31,7 @@ import {
   prefetchAdminSection,
   useAssignRole,
   useAuditList,
+  useBillingProviders,
   useCreateRole,
   useDeleteRole,
   useMyPermissions,
@@ -390,12 +391,21 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
   const [userDetailBack, setUserDetailBack] = useState<(() => void) | null>(null)
   const [announcementDetailBack, setAnnouncementDetailBack] = useState<(() => void) | null>(null)
   const [announcementCreateKey, setAnnouncementCreateKey] = useState(0)
+  const [providerCreateKey, setProviderCreateKey] = useState(0)
   const sections: AdminSection[] = ['overview', 'users', 'roles', 'settings', 'audit', 'security', 'health', 'errors', 'announcements', 'billing']
   const adminClient: AdminClient = useMemo(
     () => createAdminClient({ getAccessToken, refreshAccessToken, onSessionExpired: onLogout }),
     [getAccessToken, refreshAccessToken, onLogout],
   )
   const queryClient = useQueryClient()
+
+  // Providers list for the providers tab's topbar action: same query key as
+  // ProvidersTab, so the cache is shared and no extra request is made.
+  const { data: billingProvidersData, isLoading: billingProvidersLoading } = useBillingProviders(adminClient)
+  const providerMissingModes = useMemo(
+    () => (['test', 'live'] as const).filter((mode) => !(billingProvidersData?.providers ?? []).some((provider) => provider.mode === mode)),
+    [billingProvidersData],
+  )
 
   // While the permissions are loading, `can()` allows everything (as before);
   // a failed load falls back to no permissions, hiding every section.
@@ -1421,6 +1431,13 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
           <Plus className="size-4" aria-hidden="true" />
           {t('roles.addRole')}
         </Button>
+      ) : section === 'billing' && billingView === 'providers' && can('billing:manage') ? (
+        <span title={providerMissingModes.length === 0 ? t('billing:admin.providers.allExist') : undefined}>
+          <Button type="button" variant="outline" disabled={billingProvidersLoading || providerMissingModes.length === 0} onClick={() => setProviderCreateKey((key) => key + 1)}>
+            <Plus className="size-4" aria-hidden="true" />
+            {t('billing:admin.providers.add')}
+          </Button>
+        </span>
       ) : undefined}
       appearancePreference={appearancePreference}
       onAppearanceChange={onAppearanceChange}
@@ -1459,7 +1476,7 @@ export function Console({ user, appearancePreference, onNavigate, getAccessToken
       </>)}
     >
       <div className="min-w-0 p-8 max-[760px]:p-4">
-        {section === 'overview' ? renderOverview() : section === 'users' ? <Suspense fallback={<SectionSkeleton />}><Users adminClient={adminClient} currentUserId={currentUserId} onDetailBack={setUserDetailBack} can={can} /></Suspense> : section === 'roles' ? renderRoles() : section === 'settings' ? (settingsView === 'smtp' ? renderSettingsSmtp() : renderSettingsGeneral()) : section === 'security' ? <Suspense fallback={<SectionSkeleton />}><Security adminClient={adminClient} view={securityView} /></Suspense> : section === 'health' ? <Suspense fallback={<SectionSkeleton />}><Health adminClient={adminClient} /></Suspense> : section === 'errors' ? <Suspense fallback={<SectionSkeleton />}><Errors adminClient={adminClient} canResolve={can('errors:resolve')} /></Suspense> : section === 'announcements' ? <Suspense fallback={<SectionSkeleton />}><Announcements adminClient={adminClient} canEdit={can('announcements:edit')} canPublish={can('announcements:publish')} onDetailBack={setAnnouncementDetailBack} createRequestKey={announcementCreateKey} /></Suspense> : section === 'billing' ? <Suspense fallback={<SectionSkeleton />}><Billing adminClient={adminClient} can={can} view={billingView} /></Suspense> : renderAudit()}
+        {section === 'overview' ? renderOverview() : section === 'users' ? <Suspense fallback={<SectionSkeleton />}><Users adminClient={adminClient} currentUserId={currentUserId} onDetailBack={setUserDetailBack} can={can} /></Suspense> : section === 'roles' ? renderRoles() : section === 'settings' ? (settingsView === 'smtp' ? renderSettingsSmtp() : renderSettingsGeneral()) : section === 'security' ? <Suspense fallback={<SectionSkeleton />}><Security adminClient={adminClient} view={securityView} /></Suspense> : section === 'health' ? <Suspense fallback={<SectionSkeleton />}><Health adminClient={adminClient} /></Suspense> : section === 'errors' ? <Suspense fallback={<SectionSkeleton />}><Errors adminClient={adminClient} canResolve={can('errors:resolve')} /></Suspense> : section === 'announcements' ? <Suspense fallback={<SectionSkeleton />}><Announcements adminClient={adminClient} canEdit={can('announcements:edit')} canPublish={can('announcements:publish')} onDetailBack={setAnnouncementDetailBack} createRequestKey={announcementCreateKey} /></Suspense> : section === 'billing' ? <Suspense fallback={<SectionSkeleton />}><Billing adminClient={adminClient} can={can} view={billingView} createProviderRequestKey={providerCreateKey} /></Suspense> : renderAudit()}
       </div>
     </BackendShell>
   )

@@ -234,6 +234,63 @@ export function createAdminBillingRoutes(
     return context.json({ provider: outcome.provider });
   });
 
+  routes.post('/billing/providers', async (context) => {
+    requireHttps(context, allowInsecureHttp);
+    await requirePermission(store, context, 'billing:manage');
+    const body = await readJsonBody(context);
+    const provider = body['provider'];
+    const mode = body['mode'];
+    const apiKey = body['api_key'];
+    const webhookSecret = body['webhook_secret'];
+    const webhookSecretPrev = body['webhook_secret_prev'];
+    const isActive = body['is_active'];
+    if (typeof provider !== 'string' || typeof mode !== 'string' ||
+      (apiKey !== undefined && typeof apiKey !== 'string') ||
+      (webhookSecret !== undefined && typeof webhookSecret !== 'string') ||
+      (webhookSecretPrev !== undefined && typeof webhookSecretPrev !== 'string') ||
+      (isActive !== undefined && typeof isActive !== 'boolean')) {
+      throw new ApiError(400, 'invalid_request', 'provider and mode are required; api_key, webhook_secret and webhook_secret_prev must be strings; is_active must be a boolean.');
+    }
+    const providerInput: {
+      provider: string;
+      mode: string;
+      apiKey?: string;
+      webhookSecret?: string;
+      webhookSecretPrev?: string;
+      isActive?: boolean;
+    } = { provider, mode };
+    if (typeof apiKey === 'string') providerInput.apiKey = apiKey;
+    if (typeof webhookSecret === 'string') providerInput.webhookSecret = webhookSecret;
+    if (typeof webhookSecretPrev === 'string') providerInput.webhookSecretPrev = webhookSecretPrev;
+    if (typeof isActive === 'boolean') providerInput.isActive = isActive;
+    const outcome = await service.createProvider(providerInput);
+    if (outcome.kind === 'already_exists') {
+      throw new ApiError(409, 'provider_already_exists', 'A provider already exists for this provider and mode.');
+    }
+    return context.json({ provider: outcome.provider }, 201);
+  });
+
+  routes.delete('/billing/providers/:provider/:mode', async (context) => {
+    requireHttps(context, allowInsecureHttp);
+    await requirePermission(store, context, 'billing:manage');
+    const provider = context.req.param('provider');
+    const mode = context.req.param('mode');
+    if ((provider !== 'dodo') || (mode !== 'test' && mode !== 'live')) {
+      throw new ApiError(404, 'provider_not_found', 'The provider does not exist.');
+    }
+    const outcome = await service.deleteProvider(provider, mode);
+    if (outcome.kind === 'not_found') {
+      throw new ApiError(404, 'provider_not_found', 'The provider does not exist.');
+    }
+    if (outcome.kind === 'active') {
+      throw new ApiError(400, 'provider_active', 'The active provider cannot be deleted.');
+    }
+    if (outcome.kind === 'in_use') {
+      throw new ApiError(400, 'provider_in_use', 'The provider has active subscriptions and cannot be deleted.');
+    }
+    return context.json({ deleted: true });
+  });
+
   routes.get('/billing/dodo-products', async (context) => {
     requireHttps(context, allowInsecureHttp);
     await requirePermission(store, context, 'billing:read');

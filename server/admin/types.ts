@@ -692,6 +692,24 @@ export interface AdminBillingStore {
       readonly isActive?: boolean;
     },
   ): Promise<AdminBillingProvider | null>;
+  /**
+   * Inserts a provider row; returns null when (provider, mode) already
+   * exists. isActive true deactivates every other row, same as the
+   * update path, so exactly one row stays active.
+   */
+  createBillingProvider(input: {
+    readonly provider: string;
+    readonly mode: string;
+    readonly displayName: string;
+    readonly apiKeyEnc?: string;
+    readonly webhookSecretEnc?: string;
+    readonly webhookSecretPrevEnc?: string;
+    readonly isActive?: boolean;
+  }): Promise<AdminBillingProvider | null>;
+  /** Deletes a provider row; returns false when the row does not exist. */
+  deleteBillingProvider(provider: string, mode: string): Promise<boolean>;
+  /** True when the provider has an active or past-due subscription. */
+  hasActiveBillingSubscriptions(provider: string): Promise<boolean>;
   listBillingGiftCodes(query: AdminBillingGiftCodeQuery): Promise<AdminPage<AdminBillingGiftCode> | null>;
   getBillingGiftCode(id: string): Promise<AdminBillingGiftCode | null>;
   insertBillingGiftCodes(codes: readonly {

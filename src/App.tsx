@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Toaster, toast } from 'sonner'
-import { Archive, Bell, Check, ChevronLeft, ChevronUp, Copy, Eye, EyeOff, Languages, LayoutGrid, Lock, LogOut, PanelLeft, Plug, Receipt, Search, Settings, Shield, ShieldCheck, Smartphone, Sparkles, Star, Sun, User, X } from 'lucide-react'
+import { Archive, Bell, Check, ChevronLeft, ChevronUp, Copy, Eye, EyeOff, Gift, Languages, LayoutGrid, Lock, LogOut, PanelLeft, Plug, Receipt, ReceiptText, Search, Settings, Shield, ShieldCheck, Smartphone, Sparkles, Star, Sun, User, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom'
 import { Brand } from './components/Brand'
@@ -241,7 +241,8 @@ function SettingsSidebarNav({ user, onNavigate, onSearchOpen, activeItem }: {
     { id: 'notifications', icon: Bell, label: t('settings:notificationsTitle'), path: `/users/${user.id}/notifications` },
     { id: 'devices', icon: Smartphone, label: t('settings:devicesTitle'), path: `/users/${user.id}/devices` },
     { id: 'backup', icon: Archive, label: t('settings:backupTitle'), path: `/users/${user.id}/backup` },
-    { id: 'billing', icon: Receipt, label: t('billing:title'), path: `/users/${user.id}/billing` },
+    { id: 'orders', icon: ReceiptText, label: t('billing:payments.title'), path: `/users/${user.id}/orders` },
+    { id: 'redeem', icon: Gift, label: t('billing:gift.title'), path: `/users/${user.id}/redeem` },
   ]
   const onSectionClick = (section: { id: string; path?: string }) => {
     if (section.path) {
@@ -300,7 +301,7 @@ export function VaultLayout({ user, items, filter, activeNav = filter === 'favor
   items: VaultListItem[]
   filter: VaultFilter
   /** Which nav item shows as selected; defaults to the vault filter ('vault' or 'favorites'). */
-  activeNav?: 'vault' | 'favorites' | 'generator' | 'health' | 'confirmations' | 'mcp' | 'none'
+  activeNav?: 'vault' | 'favorites' | 'generator' | 'health' | 'confirmations' | 'mcp' | 'billing' | 'none'
   /** Shows the admin-console entry in the user menu when the session is an admin. */
   isAdmin?: boolean
   /** When true, the sidebar shows the settings menu (back header + settings sections) instead of the vault menu. */
@@ -324,7 +325,7 @@ export function VaultLayout({ user, items, filter, activeNav = filter === 'favor
   onAppearanceChange: (preference: AppearancePreference) => void
   children: ReactNode
 }) {
-  const { t } = useTranslation(['common', 'vault', 'settings', 'admin'])
+  const { t } = useTranslation(['common', 'vault', 'settings', 'admin', 'billing'])
   // The auto-lock notice shows until the user dismisses it; the dismissal
   // is remembered in localStorage, so it never comes back on its own.
   const [autoLockNoticeVisible, setAutoLockNoticeVisible] = useState(() => {
@@ -416,6 +417,12 @@ export function VaultLayout({ user, items, filter, activeNav = filter === 'favor
                 <SidebarMenuButton isActive={activeNav === 'mcp'} tooltip={t('vault:mcp.title')} onClick={() => onNavigate(`/users/${user.id}/mcp`)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
                   <Plug />
                   <span className="group-data-[collapsible=icon]:hidden">{t('vault:mcp.title')}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton isActive={activeNav === 'billing'} tooltip={t('billing:title')} onClick={() => onNavigate(`/users/${user.id}/billing`)} className="h-10 [&>svg]:size-[18px] data-[active=true]:bg-primary/10 data-[active=true]:text-primary">
+                  <Receipt />
+                  <span className="group-data-[collapsible=icon]:hidden">{t('billing:title')}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>

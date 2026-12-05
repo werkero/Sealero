@@ -4070,6 +4070,59 @@ export class SqlAuthStore implements AuthStore, VaultStore, VaultKeyStore, Devic
     return row === null ? null : mapAdminBillingProvider(row);
   }
 
+  async createBillingProvider(input: {
+    provider: string;
+    mode: string;
+    displayName: string;
+    apiKeyEnc?: string;
+    webhookSecretEnc?: string;
+    webhookSecretPrevEnc?: string;
+    isActive?: boolean;
+  }): Promise<AdminBillingProvider | null> {
+    if (input.isActive === true) {
+      // Exactly one active row: clear the others first, same as the
+      // update path. The partial unique index rejects a concurrent
+      // activation that would leave two.
+      await this.database.query(
+        `UPDATE billing_providers SET is_active = false WHERE is_active`,
+      );
+    }
+    const row = await first<AdminBillingProviderRow>(this.database,
+      `INSERT INTO billing_providers
+         (provider, mode, is_active, display_name, api_key_enc, webhook_secret_enc, webhook_secret_prev_enc)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (provider, mode) DO NOTHING
+       RETURNING ${ADMIN_BILLING_PROVIDER_COLUMNS}`,
+      [
+        input.provider,
+        input.mode,
+        input.isActive === true,
+        input.displayName,
+        input.apiKeyEnc ?? null,
+        input.webhookSecretEnc ?? null,
+        input.webhookSecretPrevEnc ?? null,
+      ]);
+    return row === null ? null : mapAdminBillingProvider(row);
+  }
+
+  async deleteBillingProvider(provider: string, mode: string): Promise<boolean> {
+    const row = await first<{ provider: string }>(this.database,
+      `DELETE FROM billing_providers WHERE provider = $1 AND mode = $2 RETURNING provider`,
+      [provider, mode]);
+    return row !== null;
+  }
+
+  async hasActiveBillingSubscriptions(provider: string): Promise<boolean> {
+    const result = await this.database.query<{ exists: boolean }>(
+      `SELECT EXISTS(
+         SELECT 1 FROM subscriptions
+         WHERE provider = $1 AND status IN ('active', 'past_due')
+       ) AS exists`,
+      [provider],
+    );
+    return result.rows[0]?.exists === true;
+  }
+
   async listBillingGiftCodes(
     query: AdminBillingGiftCodeQuery,
   ): Promise<AdminPage<AdminBillingGiftCode> | null> {

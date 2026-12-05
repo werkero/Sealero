@@ -175,6 +175,16 @@ export interface AdminBillingProviderUpdateInput {
   is_active?: boolean
 }
 
+/** POST /v1/admin/billing/providers body: keys are optional (empty means not configured). */
+export interface AdminBillingProviderCreateInput {
+  provider: string
+  mode: 'test' | 'live'
+  api_key?: string
+  webhook_secret?: string
+  webhook_secret_prev?: string
+  is_active?: boolean
+}
+
 /** POST /v1/admin/billing/gift-codes body. */
 export interface AdminBillingGiftCodesCreateInput {
   plan_code: 'pro' | 'cloud'
@@ -233,6 +243,8 @@ export interface AdminClient {
   updateBillingPlanPrice(id: string, input: { amount_cents: number }, signal?: AbortSignal): Promise<AdminBillingPlanPriceResponse>
   listBillingProviders(signal?: AbortSignal): Promise<AdminBillingProvidersResponse>
   updateBillingProvider(provider: string, mode: 'test' | 'live', input: AdminBillingProviderUpdateInput, signal?: AbortSignal): Promise<AdminBillingProviderResponse>
+  createBillingProvider(input: AdminBillingProviderCreateInput, signal?: AbortSignal): Promise<AdminBillingProviderResponse>
+  deleteBillingProvider(provider: string, mode: 'test' | 'live', signal?: AbortSignal): Promise<{ readonly deleted: boolean }>
   listBillingDodoProducts(signal?: AbortSignal): Promise<AdminBillingDodoProductsResponse>
   listBillingGiftCodes(query: AdminBillingGiftCodeListQuery, signal?: AbortSignal): Promise<AdminBillingGiftCodesResponse>
   createBillingGiftCodes(input: AdminBillingGiftCodesCreateInput, signal?: AbortSignal): Promise<AdminBillingGiftCodesCreateResponse>
@@ -623,6 +635,18 @@ export function createAdminClient(options: AdminClientOptions = {}): AdminClient
     updateBillingProvider(provider, mode, input, signal) {
       return request<AdminBillingProviderResponse>(`/v1/admin/billing/providers/${encodeURIComponent(provider)}/${encodeURIComponent(mode)}`, {
         method: 'PUT', ...jsonBody(input),
+      }, signal)
+    },
+
+    createBillingProvider(input, signal) {
+      return request<AdminBillingProviderResponse>('/v1/admin/billing/providers', {
+        method: 'POST', ...jsonBody(input),
+      }, signal)
+    },
+
+    deleteBillingProvider(provider, mode, signal) {
+      return request<{ readonly deleted: boolean }>(`/v1/admin/billing/providers/${encodeURIComponent(provider)}/${encodeURIComponent(mode)}`, {
+        method: 'DELETE',
       }, signal)
     },
 

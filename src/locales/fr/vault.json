@@ -229,7 +229,11 @@
     "usageTitle": "Utilisation",
     "usageBody": "L’offre Free inclut 100 appels MCP par mois ; Pro et Cloud sont illimités. Les appels sont comptés par mois calendaire.",
     "copy": "Copier",
-    "copied": "Copié"
+    "copied": "Copié",
+    "manualTitle": "Configuration manuelle",
+    "manualDesc": "Si l’IA ne peut pas l’installer elle-même, suivez les étapes manuelles ci-dessous.",
+    "exampleTitle": "Demandez ensuite à votre IA quelque chose comme :",
+    "examplePrompt": "Trouve mon mot de passe pour github.com"
   },
   "lockVault": "Verrouiller le coffre",
   "notifications": {

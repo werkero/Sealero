@@ -6,6 +6,7 @@ import type {
   AdminBillingGiftCodesCreateInput,
   AdminBillingPaymentListQuery,
   AdminBillingPlanPriceCreateInput,
+  AdminBillingProviderCreateInput,
   AdminBillingProviderUpdateInput,
   AdminBillingSubscriptionListQuery,
   AdminClient,
@@ -694,6 +695,27 @@ export function useUpdateBillingProvider(adminClient: AdminClient) {
   return useMutation({
     mutationFn: ({ provider, mode, input }: { provider: string; mode: 'test' | 'live'; input: AdminBillingProviderUpdateInput }) =>
       adminClient.updateBillingProvider(provider, mode, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminKeys.billingProviders() })
+    },
+  })
+}
+
+export function useCreateBillingProvider(adminClient: AdminClient) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: AdminBillingProviderCreateInput) => adminClient.createBillingProvider(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminKeys.billingProviders() })
+    },
+  })
+}
+
+export function useDeleteBillingProvider(adminClient: AdminClient) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ provider, mode }: { provider: string; mode: 'test' | 'live' }) =>
+      adminClient.deleteBillingProvider(provider, mode),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.billingProviders() })
     },

@@ -229,7 +229,11 @@
     "usageTitle": "Usage",
     "usageBody": "The Free plan includes 100 MCP calls per month; Pro and Cloud are unlimited. Calls are counted per calendar month.",
     "copy": "Copy",
-    "copied": "Copied"
+    "copied": "Copied",
+    "manualTitle": "Manual setup",
+    "manualDesc": "If the AI can’t set it up itself, follow the manual steps below.",
+    "exampleTitle": "Then ask your AI something like:",
+    "examplePrompt": "Find my login password for github.com"
   },
   "lockVault": "Lock vault",
   "notifications": {

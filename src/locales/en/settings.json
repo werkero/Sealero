@@ -4,7 +4,7 @@
   "accountTitle": "Account",
   "appearanceTitle": "Appearance",
   "autoLockTitle": "Automatic lock",
-  "backupTitle": "Backup & Import",
+  "backupTitle": "Backup",
   "devicesTitle": "Devices",
   "devices": {
     "currentDevice": "This device",
@@ -70,7 +70,7 @@
   "deleteAccountResendIn": "Resend in {{seconds}}s",
   "deleteAccountConfirm": "Delete account",
   "deleteAccountDeleting": "Deleting…",
-  "notificationsTitle": "Notification settings",
+  "notificationsTitle": "Notifications",
   "notificationsLoadFailed": "Failed to load notification settings",
   "notificationsSaveFailed": "Failed to save notification settings",
   "notifyAnnouncements": "Receive announcement notifications",
