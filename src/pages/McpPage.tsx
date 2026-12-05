@@ -63,7 +63,7 @@ export function McpPage() {
   )
 
   const codeBlock = (id: string, value: string, label: string, wrap = false) => (
-    <div className="rounded-lg border bg-muted">
+    <div className="min-w-0 rounded-lg border bg-muted">
       <div className="flex items-center justify-between gap-2 px-4 pt-2">
         <span className="font-mono text-xs text-muted-foreground">{label}</span>
         {copyIconButton(id, value)}
@@ -85,7 +85,7 @@ export function McpPage() {
   )
 
   const editorSection = (title: string, id: string, value: string, label: string, step: string) => (
-    <div className="grid gap-2 pt-2">
+    <div className="grid min-w-0 gap-2 pt-2">
       <p className="text-sm font-semibold">{title}</p>
       {codeBlock(id, value, label)}
       {steps([step])}
@@ -99,8 +99,8 @@ export function McpPage() {
         <p className="text-sm leading-relaxed text-muted-foreground">{t('vault:mcp.introBody')}</p>
       </div>
 
-      <div className="grid gap-8 rounded-xl border p-6 sm:p-8">
-        <div className="grid gap-3">
+      <div className="grid min-w-0 gap-8 rounded-xl border p-4 sm:p-8">
+        <div className="grid min-w-0 gap-3">
           <div className="flex items-center gap-2.5">
             <span className="flex size-6 shrink-0 items-center justify-center rounded-full border text-sm">1</span>
             <p className="text-base font-semibold">{t('vault:mcp.promptTitle')}</p>
@@ -109,7 +109,7 @@ export function McpPage() {
           {codeBlock('prompt', agentPrompt, 'prompt', true)}
         </div>
 
-        <div className="grid gap-2">
+        <div className="grid min-w-0 gap-2">
           <button
             type="button"
             onClick={() => setManualOpen((open) => !open)}
@@ -123,12 +123,12 @@ export function McpPage() {
             <ChevronDown className={`size-4 shrink-0 transition-transform ${manualOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
           {manualOpen && (
-            <div className="grid gap-4 pt-3">
-              <div className="grid gap-2">
+            <div className="grid min-w-0 gap-4 pt-3">
+              <div className="grid min-w-0 gap-2">
                 <p className="text-sm font-semibold">{t('vault:mcp.urlTitle')}</p>
                 {codeBlock('url', mcpUrl, 'URL')}
               </div>
-              <div className="grid gap-2">
+              <div className="grid min-w-0 gap-2">
                 <p className="text-sm font-semibold">{t('vault:mcp.connectTitle')}</p>
                 <Tabs defaultValue="cli">
                   <TabsList className="h-auto w-full flex-wrap gap-2 bg-transparent p-0">
@@ -139,20 +139,20 @@ export function McpPage() {
                     <TabsTrigger value="editors" className={chipTriggerClass}><Code2 aria-hidden="true" />{t('vault:mcp.editorsTitle')}</TabsTrigger>
                     <TabsTrigger value="generic" className={chipTriggerClass}><Globe aria-hidden="true" />{t('vault:mcp.genericTitle')}</TabsTrigger>
                   </TabsList>
-                  <TabsContent value="cli" className="grid gap-3 pt-1">
+                  <TabsContent value="cli" className="grid min-w-0 gap-3 pt-1">
                     {steps([t('vault:mcp.cliDesc'), t('vault:mcp.cliStep2')])}
                     {codeBlock('cli', cliCommand, 'terminal')}
                   </TabsContent>
-                  <TabsContent value="desktop" className="grid gap-3 pt-1">
+                  <TabsContent value="desktop" className="grid min-w-0 gap-3 pt-1">
                     {steps([t('vault:mcp.desktopStep1'), t('vault:mcp.desktopStep2')])}
                     {codeBlock('desktop', desktopConfig, 'JSON')}
                   </TabsContent>
-                  <TabsContent value="chatgpt" className="grid gap-3 pt-1">
+                  <TabsContent value="chatgpt" className="grid min-w-0 gap-3 pt-1">
                     {steps([t('vault:mcp.chatgptStep1'), t('vault:mcp.chatgptStep2'), t('vault:mcp.chatgptStep3')])}
                     {codeBlock('chatgpt', mcpUrl, 'URL')}
                     {note(t('vault:mcp.chatgptNote'))}
                   </TabsContent>
-                  <TabsContent value="gemini" className="grid gap-3 pt-1">
+                  <TabsContent value="gemini" className="grid min-w-0 gap-3 pt-1">
                     {steps([t('vault:mcp.geminiCliStep1'), t('vault:mcp.geminiCliStep2')])}
                     {codeBlock('gemini-cli', geminiCommand, 'terminal')}
                     <p className="text-sm text-muted-foreground">{t('vault:mcp.geminiConfigLabel')}</p>
@@ -162,7 +162,7 @@ export function McpPage() {
                     {note(t('vault:mcp.geminiWebNote'))}
                     {note(t('vault:mcp.geminiCodeAssistNote'))}
                   </TabsContent>
-                  <TabsContent value="editors" className="grid gap-3 pt-1">
+                  <TabsContent value="editors" className="grid min-w-0 gap-3 pt-1">
                     {note(t('vault:mcp.editorsNote'))}
                     {editorSection(t('vault:mcp.cursorTitle'), 'cursor', cursorConfig, 'JSON', t('vault:mcp.cursorStep1'))}
                     {editorSection(t('vault:mcp.vscodeTitle'), 'vscode', vscodeConfig, 'JSON', t('vault:mcp.vscodeStep1'))}
@@ -170,7 +170,7 @@ export function McpPage() {
                     {editorSection(t('vault:mcp.windsurfTitle'), 'windsurf', windsurfConfig, 'JSON', t('vault:mcp.windsurfStep1'))}
                     {editorSection(t('vault:mcp.zedTitle'), 'zed', zedConfig, 'JSON', t('vault:mcp.zedStep1'))}
                   </TabsContent>
-                  <TabsContent value="generic" className="grid gap-3 pt-1">
+                  <TabsContent value="generic" className="grid min-w-0 gap-3 pt-1">
                     {steps([t('vault:mcp.genericDesc'), t('vault:mcp.genericStep2')])}
                     {codeBlock('generic', mcpUrl, 'URL')}
                   </TabsContent>
@@ -180,7 +180,7 @@ export function McpPage() {
           )}
         </div>
 
-        <div className="grid gap-3">
+        <div className="grid min-w-0 gap-3">
           <p className="text-base font-semibold">{t('vault:mcp.exampleTitle')}</p>
           {codeBlock('example', examplePrompt, 'prompt', true)}
         </div>
