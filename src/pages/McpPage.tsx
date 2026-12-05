@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, ChevronDown, Copy } from 'lucide-react'
+import { Check, ChevronDown, Code2, Copy, Globe } from 'lucide-react'
+import { ClaudeIcon, GeminiIcon, OpenAiIcon } from '../components/brand-icons'
 import { Button } from '../components/ui/button'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
 
 /**
@@ -13,13 +13,16 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
  * Layout follows the Simular box Set up page: single column, generous
  * whitespace, one bordered container, labeled code blocks with Copy.
  * The agent prompt is the hero (the AI installs itself); the per-client
- * manual configs live in a collapsed "manual setup" section.
+ * manual configs live in the manual setup section (expanded by default).
+ * Style is deliberately black/white/gray, no template blue: the selected
+ * client chip is foreground-on-background, code blocks are muted gray,
+ * and the tools are a plain list, not a table.
  */
 export function McpPage() {
   const { t } = useTranslation(['vault'])
   const mcpUrl = `${window.location.origin}/mcp`
   const [copiedId, setCopiedId] = useState<string | null>(null)
-  const [manualOpen, setManualOpen] = useState(false)
+  const [manualOpen, setManualOpen] = useState(true)
 
   const copy = async (id: string, value: string) => {
     try {
@@ -50,7 +53,7 @@ export function McpPage() {
   ]
 
   const chipTriggerClass =
-    'h-auto flex-none rounded-full border-input bg-background px-3.5 py-1.5 data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-none dark:data-[state=active]:border-primary dark:data-[state=active]:bg-primary dark:data-[state=active]:text-primary-foreground'
+    'h-auto flex-none rounded-full border-input bg-background px-3.5 py-1.5 data-[state=active]:border-foreground data-[state=active]:bg-foreground data-[state=active]:text-background data-[state=active]:shadow-none dark:data-[state=active]:border-foreground dark:data-[state=active]:bg-foreground dark:data-[state=active]:text-background'
 
   const copyIconButton = (id: string, value: string) => (
     <Button variant="ghost" size="sm" type="button" className="h-7 gap-1.5 px-2" onClick={() => void copy(id, value)}>
@@ -60,7 +63,7 @@ export function McpPage() {
   )
 
   const codeBlock = (id: string, value: string, label: string, wrap = false) => (
-    <div className="rounded-lg border">
+    <div className="rounded-lg border bg-muted">
       <div className="flex items-center justify-between gap-2 px-4 pt-2">
         <span className="font-mono text-xs text-muted-foreground">{label}</span>
         {copyIconButton(id, value)}
@@ -129,12 +132,12 @@ export function McpPage() {
                 <p className="text-sm font-semibold">{t('vault:mcp.connectTitle')}</p>
                 <Tabs defaultValue="cli">
                   <TabsList className="h-auto w-full flex-wrap gap-2 bg-transparent p-0">
-                    <TabsTrigger value="cli" className={chipTriggerClass}>{t('vault:mcp.cliTitle')}</TabsTrigger>
-                    <TabsTrigger value="desktop" className={chipTriggerClass}>{t('vault:mcp.desktopTitle')}</TabsTrigger>
-                    <TabsTrigger value="chatgpt" className={chipTriggerClass}>{t('vault:mcp.chatgptTitle')}</TabsTrigger>
-                    <TabsTrigger value="gemini" className={chipTriggerClass}>{t('vault:mcp.geminiTitle')}</TabsTrigger>
-                    <TabsTrigger value="editors" className={chipTriggerClass}>{t('vault:mcp.editorsTitle')}</TabsTrigger>
-                    <TabsTrigger value="generic" className={chipTriggerClass}>{t('vault:mcp.genericTitle')}</TabsTrigger>
+                    <TabsTrigger value="cli" className={chipTriggerClass}><ClaudeIcon />{t('vault:mcp.cliTitle')}</TabsTrigger>
+                    <TabsTrigger value="desktop" className={chipTriggerClass}><ClaudeIcon />{t('vault:mcp.desktopTitle')}</TabsTrigger>
+                    <TabsTrigger value="chatgpt" className={chipTriggerClass}><OpenAiIcon />{t('vault:mcp.chatgptTitle')}</TabsTrigger>
+                    <TabsTrigger value="gemini" className={chipTriggerClass}><GeminiIcon />{t('vault:mcp.geminiTitle')}</TabsTrigger>
+                    <TabsTrigger value="editors" className={chipTriggerClass}><Code2 aria-hidden="true" />{t('vault:mcp.editorsTitle')}</TabsTrigger>
+                    <TabsTrigger value="generic" className={chipTriggerClass}><Globe aria-hidden="true" />{t('vault:mcp.genericTitle')}</TabsTrigger>
                   </TabsList>
                   <TabsContent value="cli" className="grid gap-3 pt-1">
                     {steps([t('vault:mcp.cliDesc'), t('vault:mcp.cliStep2')])}
@@ -185,22 +188,14 @@ export function McpPage() {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold">{t('vault:mcp.toolsTitle')}</p>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t('vault:mcp.toolsHeadTool')}</TableHead>
-              <TableHead>{t('vault:mcp.toolsHeadDesc')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {tools.map((tool) => (
-              <TableRow key={tool.name}>
-                <TableCell><code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[13px]">{tool.name}</code></TableCell>
-                <TableCell className="whitespace-normal text-muted-foreground">{tool.desc}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <ul className="grid gap-3">
+          {tools.map((tool) => (
+            <li key={tool.name} className="grid gap-0.5">
+              <code className="font-mono text-sm">{tool.name}</code>
+              <p className="text-sm text-muted-foreground">{tool.desc}</p>
+            </li>
+          ))}
+        </ul>
       </div>
 
       <div className="grid gap-2">

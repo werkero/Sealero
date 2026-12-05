@@ -184,8 +184,6 @@
     "toolSearchDesc": "Search vault entries by domain; only matching entries are returned.",
     "toolGetDesc": "Fetch one entry’s password and details. You first approve it once on Sealero’s trusted page.",
     "toolCreateDesc": "Create a new entry in the vault.",
-    "toolsHeadTool": "Tool",
-    "toolsHeadDesc": "What it does",
     "urlTitle": "Server URL",
     "promptTitle": "Let your AI set it up",
     "promptDesc": "Copy the prompt below to your AI assistant — it will set up the connection itself and tell you how to sign in.",

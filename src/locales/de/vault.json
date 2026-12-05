@@ -184,8 +184,6 @@
     "toolSearchDesc": "Tresoreinträge nach Domain suchen; nur passende Einträge werden zurückgegeben.",
     "toolGetDesc": "Passwort und Details eines Eintrags abrufen. Du bestätigst dies zuvor einmal auf Sealeros vertrauenswürdiger Seite.",
     "toolCreateDesc": "Einen neuen Eintrag im Tresor erstellen.",
-    "toolsHeadTool": "Tool",
-    "toolsHeadDesc": "Funktion",
     "urlTitle": "Server-URL",
     "promptTitle": "Die KI einrichten lassen",
     "promptDesc": "Kopiere den Prompt unten in deinen KI-Assistenten – er richtet die Verbindung selbst ein und sagt dir, wie du dich anmeldest.",

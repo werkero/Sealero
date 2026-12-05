@@ -184,8 +184,6 @@
     "toolSearchDesc": "按域名搜索保险库条目，只返回匹配的条目。",
     "toolGetDesc": "取一条条目的密码等详情，需要你先在 Sealero 的可信页面点一次允许。",
     "toolCreateDesc": "在保险库里新建一条条目。",
-    "toolsHeadTool": "工具",
-    "toolsHeadDesc": "作用",
     "urlTitle": "连接地址",
     "promptTitle": "让 AI 自己装好",
     "promptDesc": "把下面这段话复制给你的 AI 助手，它会自己完成接入并告诉你怎么登录。",

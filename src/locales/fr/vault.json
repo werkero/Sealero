@@ -184,8 +184,6 @@
     "toolSearchDesc": "Rechercher des entrées du coffre par domaine ; seuls les résultats correspondants sont renvoyés.",
     "toolGetDesc": "Récupérer le mot de passe et les détails d’une entrée. Tu dois d’abord l’approuver une fois sur la page de confiance de Sealero.",
     "toolCreateDesc": "Créer une entrée dans le coffre.",
-    "toolsHeadTool": "Outil",
-    "toolsHeadDesc": "Fonction",
     "urlTitle": "Adresse du serveur",
     "promptTitle": "Laisser l’IA l’installer",
     "promptDesc": "Copie l’invite ci-dessous dans ton assistant IA : il terminera la connexion lui-même et t’indiquera comment te connecter.",
